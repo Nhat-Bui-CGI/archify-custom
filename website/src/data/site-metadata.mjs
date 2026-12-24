@@ -1,42 +1,250 @@
 import { canonicalUrl, canonicalOrigin } from './site-urls.mjs';
+import { taskCases } from './task-cases.mjs';
+import { sourceCases } from './source-cases.mjs';
+import { faqFacts } from './faq-facts.mjs';
+import { pageFaqs } from './page-faqs.mjs';
+const taskDescriptions = Object.fromEntries(taskCases.map(item => [item.page, {
+  en: [item.en.title, item.en.description],
+  zh: [item.zh.title, item.zh.description],
+}]));
+const sourceDescriptions = Object.fromEntries(sourceCases.map(item => [item.page, {
+  en: [item.en.title, item.en.description],
+  zh: [item.zh.title, item.zh.description],
+}]));
 const descriptions = {
+  ...taskDescriptions,
+  ...sourceDescriptions,
   'cases/mco-runtime': {
-    en: ['Archify MCO Runtime Case — Source-backed Architecture', 'Follow pinned MCO source to distinguish provider-output decoding, streamed answer writes and retained artifacts. Read the existing Archify diagram with explicit evidence limits.'],
-    zh: ['Archify MCO 运行时案例 — 对照源码阅读架构', '沿固定版本的 MCO 源码区分输出解码、流式答案写入与产物保留，结合已有 Archify 架构图理解职责、持久化条件与证据边界。'],
+    en: ['Archify MCO Runtime Case — Source-backed Architecture', 'Follow output decoding, streamed answer writes, and artifact retention in the Archify diagram and pinned MCO source at 9f1a1cf. Evidence is static only.'],
+    zh: ['Archify MCO 运行时案例 — 对照源码阅读架构', '想知道 MCO 怎样解码输出、流式写入答案，以及何时保留产物？打开 Archify 交互架构图，对照固定提交 9f1a1cf 的源码，查看调用运行时与报告写入器各自负责什么，并追踪关闭持久化后临时目录如何清理。文中给出源码链接和复核步骤，结论仅限该版本的静态证据。'],
+  },
+  'cases/git-architecture-review': {
+    en: ['Mermaid vs draw.io vs D2 vs Archify for Git Architecture Reviews', 'Compare Mermaid, draw.io, D2, and Archify on one real GitHub PR diff: test 3 concrete review questions against pinned source code and pick the right tool.'],
+    zh: ['Mermaid、draw.io、D2 与 Archify 怎么选？用同一个 Git PR 实测', '用同一个真实 GitHub PR（pr-lens-demo#5 @ 8bcb443e）横向对比 Mermaid、draw.io、D2 与 Archify：围绕 202 响应语义、幂等锁占位与队列持久化三道可核验代码评审题，拆解四种工具在 Git 架构评审中的真实边界与选型建议。'],
   },
   'agent-diagrams': {
-    en: ['Archify Agent Diagramming Guide — Author, Review, Share', 'Create diagrams with Claude Code, Codex, Cursor and other coding agents. Learn bounded prompts, repository evidence, review checks and safe HTML sharing with Archify.'],
-    zh: ['Archify Agent 画图指南 — 编写、检查与分享', '用 Claude Code、Codex、Cursor 等 Coding Agent 画图：从范围明确的提示词和仓库证据开始，检查事实、修改图表，再安全分享 Archify HTML 成品。'],
+    en: ['Interactive Architecture Diagram Skill for AI Agents — Editable | Archify', 'Use Archify with Claude Code, Codex, or Cursor: 10 editable interactive HTML diagram types, offline Shift+E Direct Edit, diagnosis & PR walkthroughs.'],
+    zh: ['Agent 画图工具推荐：Claude Code、Codex 可交互、可编辑架构图 Skill — Archify', 'Agent 画图有没有什么工具推荐？在 Claude Code、Codex CLI、Cursor 或 OpenCode 中安装开源 Archify Skill，生成 10 种防重叠、可离线交互与 Shift+E 微调（生成后支持手动微调）的 HTML 架构图、静态诊断与 PR 变更图。'],
+  },
+  compare: {
+    en: ['Mermaid Alternatives for AI Coding Agents: Editable HTML — Archify', 'Compare Archify vs diagram-design, drawio-skill, Mermaid, draw.io, Excalidraw & D2: editable AI architecture diagrams with offline Shift+E Direct Edit.'],
+    zh: ['Mermaid 替代与可编辑 AI 架构图对比：Archify、draw.io、D2 与 ProcessOn', '找 Mermaid 替代或对比 AI 架构图与流程图工具？全面对照 Archify 与 Mermaid、draw.io、Excalidraw、PlantUML、D2、LikeC4、ProcessOn 及开源 Agent Skill，看何时选支持离线 Shift+E 微调的交互 HTML 或手动画布。'],
+  },
+  benchmark: {
+    en: ['Agent Diagram Benchmark — Archify v3.4.0 Deterministic Replay', 'Reproducible deterministic replay benchmark for Archify v3.3.5 to v3.4.0 across 41 diagrams, plus verified workflow comparisons vs Mermaid & D2.'],
+    zh: ['Agent 画图基准测试：Archify v3.4.0 可复现确定性回放与能力对照', '可复现的 Archify v3.3.5 至 v3.4.0 确定性回放基准测试：覆盖 41 份内置示例与 12 节点重试流程图（含几何指标、诊断清零与诚实回归披露），并附与 Mermaid、draw.io、Excalidraw、D2 的文档能力对照及复现命令。'],
+  },
+  'mermaid-alternative': {
+    en: ['Mermaid Alternative: Editable AI Diagrams | Archify', 'When to keep Mermaid vs switch to Archify: 12-node retry replay (4→1 short segs, 8→12 px), offline Shift+E Direct Edit, .excalidraw & CLI .pptx export.'],
+    zh: ['AI Agent 画图的 Mermaid 替代方案：可编辑架构图、离线微调与源码溯源 — Archify', '什么时候继续用 Mermaid，什么时候换到 Archify？拆解 12 节点重试回路回放实测（短端点 4→1、最短线段 8→12 px，诚实披露 8.00→7.37 px 权衡）、生成后支持 Shift+E 手动微调、8 套预设与 .excalidraw / CLI .pptx 导出。'],
+  },
+  'mermaid-editor': {
+    en: ['Free Online Mermaid to Archify Editor — Native SVG & Excalidraw Export', '100% client-side Mermaid flowchart, sequenceDiagram & stateDiagram-v2 editor on Archify’s native engine. Export SVG & .excalidraw; full Skill adds Shift+E.'],
+    zh: ['Mermaid 转 Archify 在线编辑器（纯前端 · 原生布线 · 导出 SVG / .excalidraw）', '免安装纯前端 Mermaid 在线编辑器：粘贴 flowchart、sequenceDiagram 或 stateDiagram-v2，调用 Archify 原生确定性引擎实时渲染，支持 8 套预设（4 手绘）、导出 SVG 与 .excalidraw；完整 Skill 支持离线 Shift+E 微调 HTML。'],
+  },
+  'claude-code-codex-diagrams': {
+    en: ['Diagrams in Claude Code, Codex & Cursor — Archify', 'Install Archify in Claude Code, Codex & Cursor: 3 concrete workflows for flowcharts, source-cited codebase maps & PR diffs (archify-action + GitLab MR).'],
+    zh: ['用 Claude Code、Codex、Cursor 画架构图与流程图实战指南 — Archify', '面向 Claude Code、Codex 与 Cursor 的 Archify 实战指南：对比安装路径与 archify / archify-pr 职责，串联流程图、8 语言静态架构诊断与 GitHub archify-action / GitLab MR 变更图解三大工程工作流。'],
+  },
+  'offline-edit-excalidraw-pptx': {
+    en: ['Offline Diagram Edit, Excalidraw & PPTX Export — Archify', 'Official Archify v3.4.0 combines offline Shift+E Direct Edit, 8 SVG presets (4 hand-drawn), .excalidraw export, and CLI-only editable .pptx Story decks.'],
+    zh: ['离线拖拽微调、手绘风格、.excalidraw 与 .pptx 导出指南 — Archify', '官方 Archify v3.4.0（Apache-2.0）单一工具内置离线 Shift+E Direct Edit、8 套 SVG 预设（4 套手绘）、原生 .excalidraw 导出与 CLI 可编辑 .pptx Story 演示稿，无需第三方编辑器分叉。'],
+  },
+  'pr-diff-ci-drift': {
+    en: ['PR Diff Diagrams & CI Drift Guard — Archify Action', 'Official tt-a1i/archify integrations/github-action YAML with analysis-path: ., fail-on-drift, ts/py/java/kotlin checks, plus GitLab MR Story SVGs.'],
+    zh: ['PR Diff 自动生成架构图与 CI 防漂移门禁（archify-action）— Archify', '官方 tt-a1i/archify 内置 archify-action（无官方 archify-pr-action）：可复制 YAML、analysis-path: .、fail-on-drift、黏性 PR 评论与 GitLab MR 动态 Story SVG 演练。'],
+  },
+  'local-offline-private-codebase': {
+    en: ['Offline Architecture Diagrams for Private Repos — Archify', 'Apache-2.0 local-first diagramming with zero Archify cloud backend: 8-language static Code Analysis (incl. Kotlin), offline HTML & Shift+E Direct Edit.'],
+    zh: ['内网离线与私有代码仓画架构图指南（代码不上传云端）— Archify', '面向私有与隔离内网的 Archify v3.4.0（Apache-2.0）：零云端上传、8 语言零 Token 静态代码分析（含 Kotlin）、单文件离线 HTML 与 Shift+E 微调，并透明说明 Agent 模型隐私边界及 archify.zip 离线安装。'],
   },
   index: {
-    en: ['Archify — AI Agent Skill for Interactive Diagrams and One-Page Answers', 'Archify is an Apache-2.0-licensed AI agent skill for validated HTML diagrams and conclusion-first one-page answers from descriptions or code, with interactive exploration, cited sources and browser export.'],
-    zh: ['Archify — 用自然语言生成交互式图表和一页式解答', 'Archify 是采用 Apache-2.0 许可证的 AI Agent 技能，可从自然语言或源码生成经过验证的独立 HTML 图表和结论在前、标注出处的一页式解答，支持交互探索与浏览器导出。'],
+    en: ['Archify — Interactive & Editable Architecture Diagrams for AI Agents', 'Open-source Agent Skill (Apache-2.0): editable, interactive HTML architecture diagrams with offline Shift+E Direct Edit, .excalidraw & CLI .pptx export.'],
+    zh: ['Archify — AI Agent 可交互、可编辑的架构图与流程图工具', '开源免费（Apache-2.0）的 AI Agent 绘图 Skill，适配 Claude Code、Codex 与 Cursor：生成可交互、可离线编辑的 HTML 架构图，支持 Shift+E 拖拽微调、.excalidraw 与 CLI .pptx 导出、手绘预设与架构诊断。'],
   },
   guide: {
-    en: ['Archify Scenario Guide — Choose the Right Diagram', 'Choose an Archify diagram recipe for your question. Browse evidence checklists, use cases, boundaries, and prompts linked to the recipe source.'],
-    zh: ['Archify 场景指南 — 选择合适的图表', '从需要解释的问题出发选择图表配方，查看与 Archify 配方源码一致的场景、证据清单、使用边界和可复制提示词。'],
+    en: ['Archify Scenario Guide — 10 Diagram Types Beyond Code', 'Choose among 10 interactive diagram types for everyday plans, concepts, and software systems. Copy a starter prompt and inspect a validated example.'],
+    zh: ['Archify 场景指南 — 十种原生图型，从生活到系统都能画', '不知道该用哪种图来解释手头的问题？按生活规划、知识拆解和软件工程场景选择图型，了解架构、工作流、时序、数据流、状态、ER、类图、树图、时间线和瀑布图各自适合表达什么。复制入门提示词交给 Agent，再对照已校验的交互成品，判断它能否讲清你关心的步骤、关系或时间顺序。'],
   },
   start: {
-    en: ['Archify Start — Create Your First Diagram', 'Install Archify for your AI agent and create a diagram from a description or code. Choose your agent, diagram type, and input to copy a command and prompt.'],
-    zh: ['Archify 快速上手 — 创建第一张图', '为你的 AI Agent 安装 Archify 技能，从自然语言或代码仓库创建图表。选择 Agent、图表类型和输入方式，复制对应的命令与提示词。'],
+    en: ['Archify Start — Install & Create Visual HTML in Moments', 'Install Archify for Claude Code, Codex, Cursor, OpenCode, or GitHub Copilot. Copy a starter prompt to turn an idea or repository into interactive HTML.'],
+    zh: ['Archify 快速上手 — 几分钟装好，一句话画出交互网页', '想把一句话或一个仓库变成交互网页？先确认 Agent 能读写文件并运行 Node.js，再选 Claude Code、Codex、Cursor、OpenCode 或 GitHub Copilot，复制对应安装命令。按你的问题选一个图型和入门示例，直接用自然语言或仓库路径开始制作。'],
   },
   gallery: {
-    en: ['Archify Proof Lab — Validated Diagram Gallery', 'Explore validated Archify diagrams and one-page answers with interactive HTML, their JSON or Markdown sources, and recorded checks. Automated validation and human visual review appear separately.'],
-    zh: ['Archify 验证作品集 — 可探索的图表成品', '探索经过验证的 Archify 图表和一页式解答，查看交互式 HTML 成品、对应的 JSON 或 Markdown 源码与检查记录。自动验证与人工视觉评审分别列出。'],
+    en: ['Archify Proof Lab — Validated Diagram Gallery', 'Explore 10 diagram types and one-page explainers in interactive HTML. Inspect their sources, automated validation, and separate human visual review status.'],
+    zh: ['Archify 验证作品集 — 可探索的图表成品', '想先看成品再决定用哪种图？在 Archify 作品集按用途浏览 10 种原生图型和四种风格的一页式解答，打开离线可交互 HTML，再查看对应的 JSON 或 Markdown 源文件。每件作品分别标明结构与布局的自动验证结果和人工视觉评审状态，方便核对已经完成哪些检查。'],
+  },
+  cases: {
+    en: ['Archify Cases — 18 OSS Architecture Diagrams & Reviews', 'Browse 18 Archify cases: 13 pinned-commit OSS architecture diagrams, 2 deep architectural walkthroughs, and 3 verified task answers with JSON sources.'],
+    zh: ['Archify 案例库 — 18 个开源源码架构图与评审专题', '浏览全部 18 个 Archify 真实案例：13 篇绑定固定提交与永久链接的开源项目架构图（涵盖 Dify、OpenCode、LangGraph、Codex、n8n、Ollama 等）、2 篇深度架构评审与 3 篇已校验任务答案，均附离线可交互 HTML 与源文件。'],
   },
   community: {
     en: ['Archify Community — Packages Built on Archify', 'Explore independent packages built on Archify: skills, recipes, themes, locales, and CLI wrappers, with source, license, compatibility, and evidence.'],
-    zh: ['Archify 社区 — 基于 Archify 的独立包', '浏览基于 Archify 的独立社区包，包括技能、配方、主题、语言包与 CLI 封装，并查看源码、许可证、兼容性和验证证据。'],
+    zh: ['Archify 社区 — 基于 Archify 的独立包', '想为 Archify 找到适合自己场景的扩展？浏览社区独立维护的 Agent 技能、场景配方、视觉主题、本地化包和 CLI 封装，查看各项目的源码仓库、许可证、兼容版本和验证证据。先按包类型筛选，再打开条目中的证据链接核对使用条件和示例，判断它能否用于你现有的工作流。'],
   },
 };
+const websiteId = `${canonicalOrigin}/#website`;
+const organizationId = `${canonicalOrigin}/#organization`;
+const softwareId = `${canonicalOrigin}/#software`;
+const sourceId = `${canonicalOrigin}/#source`;
+const softwareSameAs = [
+  'https://github.com/tt-a1i/archify',
+  'https://skills.sh/tt-a1i/archify/archify',
+];
+const socialImage = `${canonicalOrigin}/assets/archify-social-preview.png`;
+const sourceCasePublishedDates = {
+  'cases/astron-agent-runtime': '2026-12-06',
+  'cases/cobra-genman': '2026-12-06',
+  'cases/dify-plugin-sandbox': '2026-12-06',
+  'cases/browser-use-repl-guard': '2026-12-06',
+  'cases/cline-plugin-hook-sandbox': '2026-12-07',
+  'cases/opencode-permission-policy-auth': '2026-12-08',
+  'cases/mcp-ts-sdk-http-auth-session': '2026-12-09',
+  'cases/langgraph-pregel-interrupt-checkpoint': '2026-12-09',
+  'cases/codex-approval-guardian-sandbox': '2026-12-09',
+  'cases/n8n-task-runner-broker-sandbox': '2026-12-09',
+  'cases/open-webui-tool-approval-monty-sandbox': '2026-12-09',
+  'cases/gemini-cli-policy-trust-sandbox': '2026-12-10',
+  'cases/ollama-host-proxy-scheduler-runner': '2026-12-11',
+};
+const articlePages = ['agent-diagrams', 'benchmark', 'mermaid-alternative', 'claude-code-codex-diagrams', 'offline-edit-excalidraw-pptx', 'pr-diff-ci-drift', 'local-offline-private-codebase', 'cases/mco-runtime', 'cases/git-architecture-review', 'compare', ...taskCases.map(item => item.page), ...sourceCases.map(item => item.page)];
+export const articleDates = {
+  'agent-diagrams': { datePublished: '2026-10-16', dateModified: '2026-12-19' },
+  compare: { datePublished: '2026-11-15', dateModified: '2026-12-19' },
+  benchmark: { datePublished: '2026-12-19', dateModified: '2026-12-19' },
+  'mermaid-alternative': { datePublished: '2026-12-19', dateModified: '2026-12-19' },
+  'claude-code-codex-diagrams': { datePublished: '2026-12-19', dateModified: '2026-12-19' },
+  'offline-edit-excalidraw-pptx': { datePublished: '2026-12-19', dateModified: '2026-12-19' },
+  'pr-diff-ci-drift': { datePublished: '2026-12-19', dateModified: '2026-12-19' },
+  'local-offline-private-codebase': { datePublished: '2026-12-19', dateModified: '2026-12-19' },
+  'cases/mco-runtime': { datePublished: '2026-10-16', dateModified: '2026-11-21' },
+  'cases/git-architecture-review': { datePublished: '2026-12-16', dateModified: '2026-12-19' },
+  ...Object.fromEntries(taskCases.map(item => [item.page, { datePublished: '2026-12-06', dateModified: '2026-12-06' }])),
+  ...Object.fromEntries(sourceCases.map(item => [item.page, {
+    ...(sourceCasePublishedDates[item.page] ? { datePublished: sourceCasePublishedDates[item.page] } : {}),
+    dateModified: '2026-12-19',
+  }])),
+};
+const caseCollectionPages = [...sourceCases.map(item => item.page), 'cases/git-architecture-review', 'cases/mco-runtime', ...taskCases.map(item => item.page)];
+const breadcrumbNames = {
+  ...Object.fromEntries(taskCases.map(item => [item.page, {
+    en: item.en.title.split(':')[0].replace(/ — Archify$/, ''),
+    zh: item.zh.title.replace(/[？?].*$/, '').replace(/ — Archify$/, ''),
+  }])),
+  ...Object.fromEntries(sourceCases.map(item => [item.page, {
+    en: item.en.title.replace(/ — Archify$/, ''),
+    zh: item.zh.title.replace(/ — Archify$/, ''),
+  }])),
+  index: { en: 'Home', zh: '首页' },
+  'cases/mco-runtime': { en: 'MCO Case', zh: 'MCO 案例' },
+  'cases/git-architecture-review': { en: 'Git Review Case', zh: 'Git 评审对比' },
+  'agent-diagrams': { en: 'Agent Diagrams', zh: 'Agent 画图' },
+  compare: { en: 'Compare', zh: '工具对比' },
+  benchmark: { en: 'Benchmark', zh: '基准测试' },
+  'mermaid-alternative': { en: 'Mermaid Alternative', zh: 'Mermaid 替代方案' },
+  'mermaid-editor': { en: 'Mermaid Editor', zh: 'Mermaid 在线编辑器' },
+  'claude-code-codex-diagrams': { en: 'Claude Code, Codex & Cursor', zh: 'Claude Code / Codex / Cursor 指南' },
+  'offline-edit-excalidraw-pptx': { en: 'Offline Edit & Exports', zh: '离线编辑与导出' },
+  'pr-diff-ci-drift': { en: 'PR Diff & CI Drift', zh: 'PR Diff 与 CI 门禁' },
+  'local-offline-private-codebase': { en: 'Local & Offline', zh: '内网离线与私有仓' },
+  gallery: { en: 'Proof Lab', zh: '验证作品集' },
+  cases: { en: 'Cases', zh: '案例库' },
+  guide: { en: 'Guide', zh: '场景指南' },
+  start: { en: 'Get started', zh: '开始使用' },
+  community: { en: 'Community', zh: '社区包' },
+};
+const featureLists = {
+  en: [
+    '10 native diagram types in editable, offline interactive HTML with Shift+E Direct Edit (7 movable types with magnetic alignment guides; sequence, timeline & waterfall stay in labels mode; recoverable browser-local drafts with .patch.json export)',
+    '8 SVG visual presets (4 engineering: classic, signal-flow, blueprint, editorial; 4 hand-drawn: sketch, pastel, playbook, notebook)',
+    'Offline .excalidraw export (Viewer + CLI), CLI-only editable PowerPoint (.pptx) decks via archify story pptx with Stage presenter mode, and 1080p Story video export (60 fps)',
+    'PR walkthroughs for GitHub (archify-action fail-on-drift CI guard) and GitLab MR Story walkthroughs',
+    '8-language Code Analysis & Architecture Diagnosis (JS/TS, Python, Java, Kotlin, Go, Rust, C, C++)',
+    '10 bundled Viewer locales (en, zh-CN, zh-TW, es, ko, ar, ru, th, ja, pt-BR)',
+    'One-page explainers in four presentation styles with cited sources and pinned code excerpts',
+  ],
+  zh: [
+    '10 种可离线交互、可编辑的原生 HTML 图型，内置 Shift+E Direct Edit（7 种图型支持磁吸拖拽；时序/时间线/瀑布图锁定坐标保持 labels 模式；Done 保留修改且不覆写源文件，支持恢复浏览器本地草稿与导出 .patch.json）',
+    '8 套 SVG 视觉预设（4 套工程风：classic、signal-flow、blueprint、editorial；4 套手绘风：sketch、pastel、playbook、notebook）',
+    '离线 .excalidraw 导出（查看器与 CLI）、仅 CLI 通过 archify story pptx 导出可编辑 .pptx 演示稿与 Stage 逐步演练模式，以及 1080p Story 视频导出（60 fps）',
+    'GitHub PR 架构变更对比与 archify-action（fail-on-drift）门禁，以及 GitLab MR Story 演练',
+    '8 语言静态代码分析与架构诊断（JS/TS、Python、Java、Kotlin、Go、Rust、C、C++）',
+    '10 套内置 Viewer 语言包（en、zh-CN、zh-TW、es、ko、ar、ru、th、ja、pt-BR）',
+    '四种排版风格的一页式解答，附编号引用与固定提交源码摘录',
+  ],
+};
+const language = lang => (lang === 'zh' ? 'zh-Hans' : 'en');
+function answerFact(fact, lang) {
+  const index = lang === 'zh' ? 1 : 0;
+  return { question: fact.question[index], answer: fact.answer[index] };
+}
 export function pageMetadata(page, lang, version) {
   const [title, description] = descriptions[page][lang];
   const canonical = canonicalUrl(page, lang);
-  return { title, description, canonical, image: `${canonicalOrigin}/assets/archify-social-preview.png`,
+  const isArticle = articlePages.includes(page);
+  const breadcrumbs = page === 'index' ? [] : [{
+    '@type': 'BreadcrumbList',
+    itemListElement: ['index', page].map((crumb, index) => ({
+      '@type': 'ListItem',
+      position: index + 1,
+      name: breadcrumbNames[crumb][lang],
+      item: canonicalUrl(crumb, lang),
+    })),
+  }];
+  const faqItems = page === 'index' ? faqFacts : pageFaqs[page];
+  const faq = faqItems ? [{
+    '@type': 'FAQPage',
+    '@id': page === 'index' ? `${canonicalOrigin}/#faq-${language(lang)}` : `${canonical}#faq`,
+    url: canonical,
+    inLanguage: language(lang),
+    isPartOf: { '@id': websiteId },
+    about: { '@id': softwareId },
+    mainEntity: faqItems.map(fact => {
+      const { question, answer } = answerFact(fact, lang);
+      return { '@type': 'Question', name: question, acceptedAnswer: { '@type': 'Answer', text: answer } };
+    }),
+  }] : [];
+  const collection = page === 'cases' ? [
+    {
+      '@type': 'CollectionPage',
+      '@id': `${canonical}#collection`,
+      url: canonical,
+      name: title,
+      description,
+      inLanguage: language(lang),
+      isPartOf: { '@id': websiteId },
+      about: { '@id': softwareId },
+      publisher: { '@id': organizationId },
+      mainEntity: { '@id': `${canonical}#itemlist` },
+    },
+    {
+      '@type': 'ItemList',
+      '@id': `${canonical}#itemlist`,
+      numberOfItems: caseCollectionPages.length,
+      itemListElement: caseCollectionPages.map((casePage, position) => ({
+        '@type': 'ListItem',
+        position: position + 1,
+        name: descriptions[casePage][lang][0].replace(/ — Archify$/, ''),
+        url: canonicalUrl(casePage, lang),
+      })),
+    },
+  ] : [];
+  const dates = isArticle ? articleDates[page] : null;
+  return { title, description, canonical, ogType: isArticle ? 'article' : 'website', image: socialImage,
     schema: { '@context': 'https://schema.org', '@graph': [
-      { '@type': 'WebSite', '@id': `${canonicalOrigin}/#website`, url: `${canonicalOrigin}/`, name: 'Archify', inLanguage: ['en', 'zh-Hans'] },
-      { '@type': 'SoftwareSourceCode', '@id': `${canonicalOrigin}/#source`, name: 'Archify', codeRepository: 'https://github.com/tt-a1i/archify', url: 'https://github.com/tt-a1i/archify', license: 'https://github.com/tt-a1i/archify/blob/main/LICENSE', version, programmingLanguage: 'JavaScript', description: descriptions.index[lang][1] },
-      ...(['agent-diagrams', 'cases/mco-runtime'].includes(page) ? [{ '@type': 'TechArticle', '@id': `${canonical}#article`, url: canonical, headline: title, description, inLanguage: lang === 'zh' ? 'zh-Hans' : 'en', isPartOf: { '@id': `${canonicalOrigin}/#website` }, about: { '@id': `${canonicalOrigin}/#source` } }] : []),
+      { '@type': 'WebSite', '@id': websiteId, url: `${canonicalOrigin}/`, name: 'Archify', inLanguage: ['en', 'zh-Hans'], publisher: { '@id': organizationId } },
+      { '@type': 'SoftwareSourceCode', '@id': sourceId, name: 'Archify', codeRepository: 'https://github.com/tt-a1i/archify', url: 'https://github.com/tt-a1i/archify', license: 'https://github.com/tt-a1i/archify/blob/main/LICENSE', version, programmingLanguage: 'JavaScript', description: descriptions.index[lang][1], targetProduct: { '@id': softwareId } },
+      { '@type': 'SoftwareApplication', '@id': softwareId, name: 'Archify', url: `${canonicalOrigin}/`, applicationCategory: 'DeveloperApplication', operatingSystem: 'macOS, Linux, Windows', isAccessibleForFree: true, license: 'https://www.apache.org/licenses/LICENSE-2.0', softwareVersion: version, description: descriptions.index[lang][1], featureList: featureLists[lang], offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' }, author: { '@id': organizationId }, publisher: { '@id': organizationId }, sameAs: softwareSameAs, subjectOf: [
+        { '@type': 'NewsArticle', name: 'GitHub最热架构图Agent，开发者故事看哭了', url: 'https://www.qbitai.com/2026/09/482469.html', datePublished: '2026-09-01', inLanguage: 'zh-Hans', publisher: { '@type': 'Organization', name: 'QbitAI (量子位)' } },
+        { '@type': 'NewsArticle', name: 'GitHub三榜第一背后，一个“专升本”工程师的十年', url: 'https://www.qbitai.com/2026/09/488519.html', datePublished: '2026-09-13', inLanguage: 'zh-Hans', publisher: { '@type': 'Organization', name: 'QbitAI (量子位)' } },
+        { '@type': 'VideoObject', name: 'Archify Product Walkthrough', url: 'https://www.youtube.com/watch?v=rzNSsEfVAq0' },
+      ] },
+      { '@type': 'Organization', '@id': organizationId, name: 'Archify', url: canonicalOrigin, logo: socialImage, founder: { '@type': 'Person', name: 'tt-a1i', url: 'https://github.com/tt-a1i', sameAs: ['https://github.com/tt-a1i', 'https://dev.to/tta1i'] } },
+      ...(isArticle ? [{ '@type': 'TechArticle', '@id': `${canonical}#article`, url: canonical, mainEntityOfPage: canonical, headline: title, description, image: socialImage, inLanguage: language(lang), ...(dates || {}), author: { '@id': organizationId }, publisher: { '@id': organizationId }, isPartOf: { '@id': websiteId }, about: { '@id': softwareId } }] : []),
+      ...(page === 'mermaid-editor' ? [{ '@type': 'WebApplication', '@id': `${canonical}#app`, name: lang === 'zh' ? 'Mermaid 转 Archify 在线编辑器' : 'Mermaid to Archify Editor', url: canonical, applicationCategory: 'DeveloperApplication', operatingSystem: 'Any (Web Browser)', isAccessibleForFree: true, browserRequirements: 'Requires JavaScript', inLanguage: language(lang), datePublished: '2026-12-19', dateModified: '2026-12-19', author: { '@id': organizationId }, publisher: { '@id': organizationId }, description, isPartOf: { '@id': websiteId }, about: { '@id': softwareId }, offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' } }] : []),
+      ...collection,
+      ...breadcrumbs,
+      ...faq,
     ] },
   };
 }

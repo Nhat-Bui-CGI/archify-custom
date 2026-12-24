@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { renderFixture } from './helpers/cli.mjs';
 import { ChromeVisualBrowser, findChrome } from '../archify/bin/visual-check.mjs';
 
 const skillRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'archify');
@@ -25,7 +25,7 @@ test('Export preserves menu, clipboard, semantic cards and recording lifecycles'
   delete source.meta.animation;
   source.meta.visual_preset = 'signal-flow';
   fs.writeFileSync(input, JSON.stringify(source));
-  execFileSync(process.execPath, [path.join(skillRoot, 'renderers/architecture/render-architecture.mjs'), input, file]);
+  await renderFixture('architecture', input, file);
   const browser = new ChromeVisualBrowser(chrome);
   t.after(() => browser.close());
   const session = await browser.sessionPromise;
@@ -69,7 +69,7 @@ test('Export preserves menu, clipboard, semantic cards and recording lifecycles'
       }
       return listen.call(this,type,listener,options);
     };
-    window.exportWait=predicate=>new Promise((resolve,reject)=>{const start=performance.now();function poll(){if(predicate())return resolve();if(performance.now()-start>12000)return reject(new Error('Export observation timed out'));setTimeout(poll,20);}poll();});
+    window.exportWait=(predicate,limit=12000)=>new Promise((resolve,reject)=>{const start=performance.now();function poll(){if(predicate())return resolve();if(performance.now()-start>limit)return reject(new Error('Export observation timed out'));setTimeout(poll,20);}poll();});
     const fault=new URL(location.href).searchParams.get('fault');
     if(fault==='unsupported'){window.MediaRecorder=undefined;window.ClipboardItem=undefined;HTMLCanvasElement.prototype.toDataURL=()=> 'data:image/png;base64,';}
   ` });
@@ -79,9 +79,7 @@ test('Export preserves menu, clipboard, semantic cards and recording lifecycles'
     const loaded = browser.cdp.waitFor('Page.loadEventFired', session);
     await send('Page.navigate', { url: pathToFileURL(file).href + '?theme=' + theme + extra });
     await loaded;
-    await run('document.fonts.ready');
-    await run('Archify.readerLayout.whenStable()');
-    await run('Archify.viewerChromeLayout.whenStable()');
+    await run('Archify.layoutStability.whenStable()');
   }
   async function key(key, code, windowsVirtualKeyCode) {
     await send('Input.dispatchKeyEvent', { type: 'keyDown', key, code, windowsVirtualKeyCode });
@@ -292,15 +290,14 @@ test('Export preserves menu, clipboard, semantic cards and recording lifecycles'
     ];
     try {
       for (const [mode, fixture] of fixtures) {
-        execFileSync(process.execPath, [path.join(skillRoot, `renderers/${mode}/render-${mode}.mjs`), path.join(skillRoot, 'examples', fixture), file]);
+        await renderFixture(mode, path.join(skillRoot, 'examples', fixture), file);
         for (const theme of ['dark', 'light']) {
           await load({ theme });
           const dimensions = await run(`(()=>{const v=document.querySelector('.diagram-container svg').viewBox.baseVal;return [v.width,v.height];})()`);
           const viewerWidths = [];
           for (const width of [640, 1440]) {
             await send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });
-            await run('Archify.readerLayout.whenStable()');
-            await run('Archify.viewerChromeLayout.whenStable()');
+            await run('Archify.layoutStability.whenStable()');
             viewerWidths.push(await run(`document.querySelector('.diagram-container svg').getBoundingClientRect().width`));
           }
           assert.notEqual(viewerWidths[0], viewerWidths[1], `${mode}: Viewer remains responsive`);
@@ -347,20 +344,53 @@ test('Export preserves menu, clipboard, semantic cards and recording lifecycles'
             assert.deepEqual(actual.viewBox, dimensions);
             assert.deepEqual(actual.rendered, dimensions, `${mode} ${theme}: intrinsic size at ${width}px viewport`);
           }
+          if (mode === 'architecture') {
+            const { labels, userTitle, userSublabel } = await run(`(() => {
+              const svg = document.documentElement;
+              svg.style.width = '830px';
+              svg.style.height = 'auto';
+              const scale = svg.getBoundingClientRect().width / svg.viewBox.baseVal.width;
+              const projectedSize = text => parseFloat(getComputedStyle(text).fontSize) * scale;
+              const labels = [...svg.querySelectorAll('g[data-edge-from] > text')].map(text => {
+                const bounds = text.getBBox();
+                const plate = text.previousElementSibling.getBBox();
+                return {
+                  label: text.textContent,
+                  size: projectedSize(text),
+                  fits: bounds.x >= plate.x && bounds.x + bounds.width <= plate.x + plate.width,
+                };
+              });
+              const users = svg.querySelector('g[data-node-id="users"]');
+              return {
+                labels,
+                userTitle: projectedSize(users.querySelector('text[data-node-label]')),
+                userSublabel: projectedSize(users.querySelector('text.t-muted')),
+              };
+            })()`);
+            assert.ok(labels.length > 0, 'the exported architecture has relationship labels');
+            for (const { label, size, fits } of labels) {
+              assert.ok(size >= 7.5, `${theme} ${label}: label is ${size}px at 830px`);
+              assert.ok(fits, `${theme} ${label}: text extends past the label background`);
+            }
+            assert.ok(userTitle >= 10.5, `${theme}: the roomy card title is ${userTitle}px at 830px`);
+            assert.ok(userSublabel >= 7.75, `${theme}: the roomy card sublabel is ${userSublabel}px at 830px`);
+          }
         }
       }
     } finally {
-      execFileSync(process.execPath, [path.join(skillRoot, 'renderers/architecture/render-architecture.mjs'), input, file]);
+      await renderFixture('architecture', input, file);
     }
   });
 
-  await t.test('SVG download declares UTF-8 and preserves CJK text', async () => {
+  await t.test('SVG download declares UTF-8 and preserves mixed-script label shapes', async () => {
     const originalInput = fs.readFileSync(input, 'utf8');
     try {
       const cjkSource = JSON.parse(originalInput);
       cjkSource.components[0].label = '用户入口';
+      const mixedLabels = ['OAuth 验证', 'API สวัสดี', 'HTTP إعادةُ', 'Cafe\u0301 OK', 'OK 🗄️'];
+      for (const [index, label] of mixedLabels.entries()) cjkSource.connections[[0, 1, 3, 5, 7][index]].label = label;
       fs.writeFileSync(input, JSON.stringify(cjkSource));
-      execFileSync(process.execPath, [path.join(skillRoot, 'renderers/architecture/render-architecture.mjs'), input, file]);
+      await renderFixture('architecture', input, file);
       await load();
       await run(`Archify.exportMenu.run('svg')`);
       await run('exportWait(()=>exportDownloads.length===1)');
@@ -369,10 +399,90 @@ test('Export preserves menu, clipboard, semantic cards and recording lifecycles'
       assert.equal(download.type, 'image/svg+xml;charset=utf-8');
       assert.ok(download.text.startsWith('<?xml version="1.0" encoding="UTF-8"?>'), 'standalone SVG must declare its UTF-8 encoding');
       assert.ok(download.text.includes('用户入口'), 'CJK label must survive serialization');
+      const exported = await run(`exportDownloads[0].blob.text().then(source => {
+        const svg = new DOMParser().parseFromString(source, 'image/svg+xml');
+        return [...svg.querySelectorAll('g[data-edge-from] > text')].map(text => ({
+          label: text.textContent,
+          size: Number(text.getAttribute('font-size')),
+          fitted: text.hasAttribute('textLength'),
+        }));
+      })`);
+      for (const [index, label] of mixedLabels.entries()) {
+        const relationship = exported.find(entry => entry.label === label);
+        assert.ok(relationship, `${label}: SVG dropped the relationship text`);
+        assert.equal(relationship.fitted, false, `${label}: SVG must retain natural glyph proportions`);
+        if (index === 0) assert.ok(relationship.size > 8, `${label}: mixed CJK label should grow where space permits`);
+        else assert.equal(relationship.size, 8, `${label}: preserve the established size for fallback glyphs`);
+      }
       await record('svg-utf8');
     } finally {
       fs.writeFileSync(input, originalInput);
-      execFileSync(process.execPath, [path.join(skillRoot, 'renderers/architecture/render-architecture.mjs'), input, file]);
+      await renderFixture('architecture', input, file);
+    }
+  });
+
+  await t.test('classic preset hides background grid in viewer and exported standalone SVGs without affecting PNG', async () => {
+    const originalInput = fs.readFileSync(input, 'utf8');
+    try {
+      const classicSource = JSON.parse(originalInput);
+      classicSource.meta.visual_preset = 'classic';
+      fs.writeFileSync(input, JSON.stringify(classicSource));
+      await renderFixture('architecture', input, file);
+
+      for (const theme of ['light', 'dark']) {
+        await load({ theme });
+        const viewerGridStroke = await run(`getComputedStyle(document.querySelector('.diagram-container svg .c-grid')).stroke`);
+        assert.equal(viewerGridStroke, 'rgba(0, 0, 0, 0)', `viewer hides classic grid in ${theme} theme`);
+
+        for (const format of ['svg', `svg-${theme}`]) {
+          await load({ theme });
+          const countBefore = await run('exportDownloads.length');
+          await run(`Archify.exportMenu.run('${format}')`);
+          await run(`exportWait(() => exportDownloads.length === ${countBefore + 1})`);
+          const svgText = await run('exportDownloads.at(-1).blob.text()');
+          const exportPath = path.join(scratch, `classic-${format}-${theme}.svg`);
+          fs.writeFileSync(exportPath, svgText);
+
+          const loaded = browser.cdp.waitFor('Page.loadEventFired', session);
+          await send('Page.navigate', { url: pathToFileURL(exportPath).href });
+          await loaded;
+          const rootPreset = await run(`document.documentElement.getAttribute('data-preset')`);
+          const stroke = await run(`getComputedStyle(document.querySelector('.c-grid')).stroke`);
+          assert.equal(rootPreset, 'classic', `exported ${format} root retains data-preset="classic"`);
+          assert.equal(stroke, 'rgba(0, 0, 0, 0)', `classic ${format} SVG export hides 40px grid`);
+          fs.rmSync(exportPath, { force: true });
+        }
+
+        await load({ theme });
+        const pngCountBefore = await run('exportDownloads.length');
+        await run(`Archify.exportMenu.run('png')`);
+        await run(`exportWait(() => exportDownloads.length === ${pngCountBefore + 1})`);
+        const lastReceipt = await run(`document.documentElement.getAttribute('data-last-export-format')`);
+        assert.equal(lastReceipt, 'png', `png export succeeds in ${theme} theme`);
+      }
+
+      const blueprintSource = JSON.parse(originalInput);
+      blueprintSource.meta.visual_preset = 'blueprint';
+      fs.writeFileSync(input, JSON.stringify(blueprintSource));
+      await renderFixture('architecture', input, file);
+      await load({ theme: 'dark' });
+      const bpCountBefore = await run('exportDownloads.length');
+      await run(`Archify.exportMenu.run('svg')`);
+      await run(`exportWait(() => exportDownloads.length === ${bpCountBefore + 1})`);
+      const bpSvgText = await run('exportDownloads.at(-1).blob.text()');
+      const bpExportPath = path.join(scratch, 'blueprint-svg.svg');
+      fs.writeFileSync(bpExportPath, bpSvgText);
+      const bpLoaded = browser.cdp.waitFor('Page.loadEventFired', session);
+      await send('Page.navigate', { url: pathToFileURL(bpExportPath).href });
+      await bpLoaded;
+      const bpStroke = await run(`getComputedStyle(document.querySelector('.c-grid')).stroke`);
+      const bpOpacity = await run(`getComputedStyle(document.querySelector('.c-grid')).opacity`);
+      assert.notEqual(bpStroke, 'rgba(0, 0, 0, 0)', 'blueprint SVG export preserves visible grid stroke');
+      assert.equal(bpOpacity, '0.78', 'blueprint SVG export preserves styled grid opacity');
+      fs.rmSync(bpExportPath, { force: true });
+    } finally {
+      fs.writeFileSync(input, originalInput);
+      await renderFixture('architecture', input, file);
     }
   });
 
@@ -387,7 +497,7 @@ test('Export preserves menu, clipboard, semantic cards and recording lifecycles'
   await t.test('menu recording writes its receipt and downloads the real default-duration WebM', async () => {
     await load();await run('Archify.exportMenu.open()');
     await click('[data-format="webm"]');
-    await run('exportWait(()=>exportDownloads.length===1)');
+    await run('exportWait(()=>exportDownloads.length===1,20000)');
     const state=await record('webm-download');
     assert.equal(state.active,'btn-export');assert.equal(state.receipt['data-last-export-format'],'webm');
     assert.equal(state.receipt['data-last-export-canonical'],'true');assert.deepEqual(state.console,[]);

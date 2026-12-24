@@ -1005,7 +1005,11 @@ test('packaged skill keeps first-draft rules inline and repair contracts behind 
   const authoring = read('references/authoring-contract.md');
   const delivery = read('references/delivery-contract.md');
   const repository = read('references/repository-authoring.md');
-  const fastPath = skill.slice(skill.indexOf('## Native diagram authoring'), skill.indexOf('## Update awareness'));
+  const authoringStart = skill.indexOf('## Native diagram authoring');
+  const authoringEnd = skill.indexOf('## Update awareness', authoringStart);
+  assert.ok(authoringStart >= 0, 'native diagram authoring section exists');
+  assert.ok(authoringEnd > authoringStart, 'authoring section ends at update awareness');
+  const fastPath = skill.slice(authoringStart, authoringEnd);
   assert.match(skill, /## Existing candidate handoff[\s\S]*run `finalize` first as one CLI invocation/);
   assert.match(fastPath, /exact schema and example paths in the Type router without listing their directories/);
   assert.match(fastPath, /references\/authoring-defaults\.md/);
@@ -1032,7 +1036,8 @@ test('packaged skill keeps first-draft rules inline and repair contracts behind 
   assert.match(defaults, /Before writing positions[\s\S]*6\.5px × ASCII units \+ 21px/);
   assert.match(defaults, /9px[\s\S]*5\.4px × text units \+ 8px/);
   assert.match(defaults, /card alone cannot qualify an otherwise unconditional arrow/);
-  assert.match(repository, /local-only[\s\S]*SSH origin, unsupported forge/);
+  assert.match(repository, /Standard SSH[\s\S]*github\.com, gitee\.com and gitlab\.com[\s\S]*pinned HTTPS links/);
+  assert.match(repository, /local-only[\s\S]*self-managed SSH, HTTP, non-standard ports,\s+unsupported forges/);
   assert.match(repository, /actual write or execution\s+site and the conditions/);
   for (const instructions of [skill, defaults]) {
     assert.doesNotMatch(instructions, /(?:at most|no more than|maximum of|cap(?:ped)? at|limit(?:ed)? to)\s+\d+\s+(?:nodes?|components?|relationships?)/i);

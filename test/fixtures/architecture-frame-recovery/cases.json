@@ -1,0 +1,186 @@
+{
+  "review2/bounds-330x175": {
+    "file": "review2-bounds-330x175.json",
+    "passes": false,
+    "diagnostic": "schema/minimum"
+  },
+  "review2/bounds-330x200": {
+    "file": "review2-bounds-330x200.json",
+    "passes": false,
+    "diagnostic": "schema/minimum"
+  },
+  "review2/bounds-330x210": {
+    "file": "review2-bounds-330x210.json",
+    "passes": false,
+    "diagnostic": "schema/minimum"
+  },
+  "review2/bounds-330x220": {
+    "file": "review2-bounds-330x220.json",
+    "passes": false,
+    "diagnostic": "schema/minimum"
+  },
+  "review2/bounds-330x230": {
+    "file": "review2-bounds-330x230.json",
+    "passes": false,
+    "diagnostic": "schema/minimum"
+  },
+  "review2/bounds-330x240": {
+    "file": "review2-bounds-330x240.json",
+    "passes": false,
+    "diagnostic": "layout/component-out-of-bounds"
+  },
+  "review2/bounds-330x250": {
+    "file": "review2-bounds-330x250.json",
+    "passes": true,
+    "round5Svg": "8bbff25b886154da6e3150e746ebaf1afa3c37c07cd8b5e8fdd23646d3873d4f"
+  },
+  "review2/bounds-385x170": {
+    "file": "review2-bounds-385x170.json",
+    "passes": false,
+    "diagnostic": "schema/minimum"
+  },
+  "review2/frame-feasible": {
+    "file": "review2-frame-feasible.json",
+    "passes": true,
+    "round5Svg": "8bbff25b886154da6e3150e746ebaf1afa3c37c07cd8b5e8fdd23646d3873d4f"
+  },
+  "review2/frame-full-auto": {
+    "file": "../architecture-route-regressions/frame-full-auto.json",
+    "passes": true,
+    "round5Svg": "8bbff25b886154da6e3150e746ebaf1afa3c37c07cd8b5e8fdd23646d3873d4f"
+  },
+  "review2/frame-label-anchor": {
+    "file": "review2-frame-label-anchor.json",
+    "passes": true,
+    "round5Svg": "3d851a7c82ab5627de9444e5aa6bf2cc2b1e01f77d816b13460b2b40094d4663"
+  },
+  "review2/frame-pinned": {
+    "file": "review2-frame-pinned.json",
+    "passes": true,
+    "round5Svg": "bd0a063fadefb29df9460d696f9781c16559714194ac3e301126b1d8a20d78ec"
+  },
+  "review2/missing-frame": {
+    "file": "../architecture-route-regressions/missing-frame.json",
+    "passes": false,
+    "diagnostic": "architecture/non-finite-component-geometry"
+  },
+  "review2/missing-frame-repaired": {
+    "file": "review2-missing-frame-repaired.json",
+    "passes": true
+  },
+  "review3/review3-tight-fixed-frame": {
+    "file": "../architecture-route-regressions/tight-fixed-frame.json",
+    "passes": true,
+    "round5Svg": "ff43673f67fc8cb0bc166f2099fb6d9c4d15805f669c15983a2689287e5ac0de"
+  },
+  "review3/review3-tight-fixed-frame-control": {
+    "file": "review3-tight-fixed-frame-control.json",
+    "passes": true,
+    "round5Svg": "a1717b8fe7181eca538f6dfe96fbe51e141ea6c7eb7d35caf3cf104ad5f6bb31"
+  },
+  "review3/review3-two-frame-outsiders": {
+    "file": "../architecture-route-regressions/two-frame-outsiders.json",
+    "passes": true
+  },
+  "review3/review3-two-frame-outsiders-control": {
+    "file": "review3-two-frame-outsiders-control.json",
+    "passes": true
+  },
+  "review5/fixed-canvas-false-membership": {
+    "file": "../architecture-route-regressions/fixed-canvas-false-membership.json",
+    "passes": true
+  },
+  "review5/fixed-canvas-overflow": {
+    "file": "../architecture-route-regressions/fixed-canvas-overflow.json",
+    "passes": true
+  },
+  "review5/fixed-canvas-pinned-outsider": {
+    "file": "../architecture-route-regressions/fixed-canvas-pinned-outsider.json",
+    "passes": true
+  },
+  "review6/fixed-canvas-label-regression": {
+    "file": "review6-fixed-canvas-label-regression.json",
+    "passes": true,
+    "round5Svg": "32c982bb2d959dce99c60f0bec0f3b2a7f14b58f11a50e74f1c76fa8297c04f7"
+  },
+  "review6/fixed-canvas-overflow-regression": {
+    "file": "review6-fixed-canvas-overflow-regression.json",
+    "passes": true,
+    "round5Svg": "6313e6668f1664c16ad294c54448a97a4490e2138ac5c46efdb0c294aaa363fb"
+  },
+  "fixture/bounded-frame": {
+    "file": "../architecture-route-regressions/bounded-frame.json",
+    "passes": true,
+    "round5Svg": "2fbf7960d803076d9fa4681e5d0e702231d6c12ea65dbeb1d67c38803745ef7a"
+  },
+  "fixture/overlapping-frames": {
+    "file": "../architecture-route-regressions/overlapping-frames.json",
+    "passes": true
+  },
+  "fixture/shared-frame-attachment": {
+    "file": "../architecture-route-regressions/shared-frame-attachment.json",
+    "passes": true
+  },
+  "fixture/tight-fixed-frame": {
+    "file": "../architecture-route-regressions/tight-fixed-frame.json",
+    "passes": true,
+    "round5Svg": "ff43673f67fc8cb0bc166f2099fb6d9c4d15805f669c15983a2689287e5ac0de"
+  },
+  "fixture/two-frame-outsiders": {
+    "file": "../architecture-route-regressions/two-frame-outsiders.json",
+    "passes": true
+  },
+  "fixture/frame-full-auto": {
+    "file": "../architecture-route-regressions/frame-full-auto.json",
+    "passes": true,
+    "round5Svg": "8bbff25b886154da6e3150e746ebaf1afa3c37c07cd8b5e8fdd23646d3873d4f"
+  },
+  "fixture/layers-with-dashed-branch": {
+    "file": "../architecture-route-regressions/layers-with-dashed-branch.json",
+    "passes": true
+  },
+  "review7/A-fixed-canvas-reciprocal-detour": {
+    "file": "review7-fixed-canvas-reciprocal-detour.json",
+    "passes": true
+  },
+  "review7/A-fixed-canvas-new-arrowhead-mask": {
+    "file": "review7-fixed-canvas-new-arrowhead-mask.json",
+    "passes": true
+  },
+  "review8/frame-recovery": {
+    "file": "review8-frame-recovery.json",
+    "passes": true,
+    "round11Svg": "a0072f23960455638887c069d66f69202d8d128c6b5c831b6c5dc473a5531956"
+  },
+  "review8/frame-recovery-second": {
+    "file": "review8-frame-recovery-second.json",
+    "passes": true,
+    "straightConnections": [["n0", "n1"]]
+  },
+  "review8/load-inventory-detour": {
+    "file": "review8-load-inventory-detour.json",
+    "passes": true,
+    "routeLengthLimits": {
+      "Load inventory": 100
+    }
+  },
+  "review8/reciprocal-detour": {
+    "file": "review8-reciprocal-detour.json",
+    "passes": true,
+    "routeLengthLimits": {
+      "API request": 125,
+      "Fetch preferences": 125
+    }
+  },
+  "fixture/pinned-canvas-label-clearance": {
+    "file": "pinned-canvas-label-clearance.json",
+    "passes": true,
+    "round8Svg": "daada370519cef345926541b716055ffdc32d01371051b4fc290a247dcdf773a"
+  },
+  "review9/fixed-096": {
+    "file": "review9-fixed-096.json",
+    "passes": true,
+    "straightConnections": [["n3", "n4"]],
+    "cleanArtifact": true
+  }
+}

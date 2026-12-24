@@ -10,6 +10,21 @@
       var btn = document.getElementById('btn-motion');
       var label = document.getElementById('motion-label');
       var motionQuery = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+      var rendering = html.hasAttribute('data-motion-render');
+      if (rendering) {
+        // Render frames seek native animations, including styles from earlier HTML.
+        function prepareRules(rules) {
+          Array.prototype.forEach.call(rules, function (rule) {
+            if (rule.media && rule.media.mediaText === '(prefers-reduced-motion: reduce)') rule.media.mediaText = 'not all';
+            if (rule.cssRules) prepareRules(rule.cssRules);
+          });
+        }
+        Array.prototype.forEach.call(document.styleSheets, function (sheet) {
+          var rules;
+          try { rules = sheet.cssRules; } catch (_) { return; }
+          prepareRules(rules);
+        });
+      }
       var capable = !!(svg && svg.getAttribute('data-animation') === 'trace');
       var readerPaused = false;
       var suspensions = Object.create(null);
@@ -21,6 +36,9 @@
       var entryStarted = false;
       var entryPending = new Set();
       var flowCount = 0;
+      var sequencePlan = null;
+      // The authored plan runs at 1x; CSS times are stretched to the default 0.55x ambient pace.
+      var AMBIENT_TIME_SCALE = 1 / 0.55;
 
       // Runtime decoration carries geometry and tree visibility only. Keep each
       // flow beside its authored edge so transforms, clipping and crossover
@@ -374,6 +392,7 @@
           }
           var record = {
             index: records.length,
+            shape: shape,
             len: len,
             from: shape.getAttribute('data-edge-from') || shape.getAttribute('data-composition-edge-from') || '',
             to: shape.getAttribute('data-edge-to') || shape.getAttribute('data-composition-edge-to') || '',
@@ -454,22 +473,32 @@
         var active = records.filter(function (record) { return record.active; });
         if (!active.length && !extras.length) return;
         var cycle = Math.max(RELAY.minCycle, span + RELAY.land + RELAY.rest);
+        if (choreography === 'sequence') {
+          sequencePlan = {
+            cycle: cycle,
+            edges: new Map(active.map(function (record) {
+              return [record.shape, { depart: record.depart, travel: record.travel }];
+            })),
+            nodes: windows
+          };
+        }
         writeKeyframes(active, windows, extras, cycle);
-        svg.style.setProperty('--flow-cycle', cycle.toFixed(3) + 's');
-        html.style.setProperty('--flow-cycle-chrome', cycle.toFixed(3) + 's');
+        var duration = (cycle * AMBIENT_TIME_SCALE).toFixed(3) + 's';
+        svg.style.setProperty('--flow-cycle', duration);
+        html.style.setProperty('--flow-cycle-chrome', duration);
         active.forEach(function (record) {
           var gap = Math.min(0.22, record.travel * 0.28);
           record.layers.forEach(function (layer) {
             var flow = layer.flow;
             flow.style.setProperty('--flow-len', record.len.toFixed(1) + 'px');
-            flow.style.setProperty('--flow-delay', (record.depart + (layer.packet || 0) * gap).toFixed(3) + 's');
+            flow.style.setProperty('--flow-delay', ((record.depart + (layer.packet || 0) * gap) * AMBIENT_TIME_SCALE).toFixed(3) + 's');
             flow.style.setProperty('--flow-dash', layer.dash.toFixed(1) + 'px');
             flow.style.setProperty('--flow-shift', layer.shift.toFixed(1) + 'px');
             flow.style.setProperty('--flow-name', 'archify-relay-' + layer.kind + '-' + record.index);
             if (layer.dasharray) flow.style.setProperty('--flow-dasharray', layer.dasharray);
           });
           if (record.ripple) {
-            record.ripple.style.setProperty('--flow-delay', (record.depart + record.travel).toFixed(3) + 's');
+            record.ripple.style.setProperty('--flow-delay', ((record.depart + record.travel) * AMBIENT_TIME_SCALE).toFixed(3) + 's');
             record.ripple.style.setProperty('--flow-name', 'archify-relay-ripple');
           }
         });
@@ -522,7 +551,7 @@
         } catch (_) {}
       }
       function reducedMotion() {
-        return !!(motionQuery && motionQuery.matches);
+        return !rendering && !!(motionQuery && motionQuery.matches);
       }
       function hasSuspension() {
         return Object.keys(suspensions).length > 0;
@@ -633,7 +662,7 @@
         };
       }
       function syncVisibility() {
-        if (document.hidden) {
+        if (document.hidden && !rendering) {
           suspensions.visibility = true;
           html.setAttribute('data-document-hidden', 'true');
         } else {
@@ -661,6 +690,7 @@
           release: function () { return false; },
           suspend: function () { return function () { return false; }; },
           isPaused: function () { return true; },
+          reducedMotion: reducedMotion,
           owner: function () { return ''; }
         };
       }
@@ -696,6 +726,8 @@
 
       return {
         capable: true,
+        timeScale: AMBIENT_TIME_SCALE,
+        sequenceRecordingPlan: function () { return sequencePlan; },
         pause: function () { return setPaused(true); },
         resume: function () { return setPaused(false); },
         toggle: function () { return setPaused(!readerPaused); },
@@ -708,6 +740,7 @@
         release: release,
         suspend: suspend,
         isPaused: effectivePaused,
+        reducedMotion: reducedMotion,
         owner: function () { return owner; }
       };
     })();

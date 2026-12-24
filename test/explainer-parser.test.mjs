@@ -2,9 +2,72 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {parseExplainer} from '../archify/explainer/parse.mjs';
 import {validateExplainer} from '../archify/explainer/validate.mjs';
+import {prepareExplainerDiagrams} from '../archify/explainer/diagrams.mjs';
 
 const draft = content => `# Cache choice {#cache-choice}\n\nRead the cache first on the request path.\n\n@source docs title="Fixture facts"\n\n## What follows? {#reasoning}\n\n${content}\n`;
 const parse = value => { const result=parseExplainer(value,{inputPath:'answer.md'}); assert.ok(result.document,JSON.stringify(result.diagnostics));return result; };
+
+test('truncated JSON points to the EOF line with or without a position in the parse error', t => {
+  const truncated = '{\n  "schema_version": 1,\n  "diagram_type": "explainer"';
+  const inputs = [[truncated, 3], [`${truncated}\n`, 4]];
+  const checkInputs = () => {
+    for (const [source, line] of inputs) {
+      const result = parseExplainer(source);
+      assert.equal(result.document, null);
+      assert.deepEqual(result.diagnostics.map(d => [d.code, d.subject.line]), [['explainer/parse-json', line]]);
+    }
+  };
+  checkInputs();
+  const parseJson = JSON.parse;
+  t.mock.method(JSON, 'parse', (...args) => {
+    if (inputs.some(([source]) => source === args[0])) throw new SyntaxError('Unexpected end of JSON input');
+    return parseJson(...args);
+  });
+  checkInputs();
+  const quoted = parseExplainer('[end of json input\n]');
+  assert.equal(quoted.document, null);
+  assert.deepEqual(quoted.diagnostics.map(d => [d.code, d.subject.line]), [['explainer/parse-json', 1]]);
+});
+
+test('native shorthand failures identify authored rows before and after locale recompilation', async () => {
+  const sequence = draft('@sequence id=trace\n| Client | API | Request |\n| API | Client | Reply | strange |');
+  const schema = parseExplainer(sequence, { inputPath: 'answer.md' }).diagnostics[0];
+  assert.equal(schema.evidence.native.code, 'schema/enum');
+  assert.deepEqual([schema.subject.input, schema.subject.path, schema.subject.line],
+    ['answer.md', '/panels/0/blocks/0', sequence.split('\n').findIndex(line => line.includes('strange')) + 1]);
+
+  const workflow = draft(`@workflow id=workflow
+| api | API | backend |
+| cache | Cache | database |
+| store | Store | database |
+| api > cache | Query |
+| api > store | Persist |
+| api > missing | Dispatch |
+
+@meta locale=en`);
+  const tree = draft('@tree id=tree\n| root | Root |\n| orders | Orders | root |\n| detail | Detail | ordrs |');
+  for (const [text, nativeCode, row] of [
+    [workflow, 'workflow/unknown-edge-endpoint', 'Dispatch'],
+    [tree, 'tree/missing-parent', 'ordrs'],
+  ]) {
+    const { document, sourceMap } = parse(text);
+    const before = JSON.stringify(document);
+    if (text === workflow) assert.match(document.panels[0].blocks[0].spec.lanes[1].label, /^Branch /);
+    await assert.rejects(prepareExplainerDiagrams(document, { sourcePath: 'answer.md', sourceMap }), error => {
+      const diagnostic = error.archifyDiagnostics.find(item => item.evidence.native.code === nativeCode);
+      assert.ok(diagnostic, JSON.stringify(error.archifyDiagnostics));
+      const rowLine = text.split('\n').findIndex(line => line.includes(row)) + 1;
+      assert.deepEqual([diagnostic.subject.input, diagnostic.subject.path, diagnostic.subject.line],
+        ['answer.md', '/panels/0/blocks/0', rowLine]);
+      assert.equal(diagnostic.evidence.verifiedRepair, undefined);
+      assert.match(diagnostic.supportedFixes[0], new RegExp(`line ${rowLine}\\b`));
+      assert.doesNotMatch(diagnostic.supportedFixes.join(' '), /(?:set|remove) \/|\/spec/);
+      if (text === tree) assert.equal(diagnostic.evidence.native.evidence.verifiedParentId, 'orders');
+      return true;
+    });
+    assert.equal(JSON.stringify(document), before);
+  }
+});
 
 test('explainer author families preserve literal values and normalize typed public data',()=>{
   const result=parse(draft(`A **direct** paragraph with [facts](source:docs).
@@ -75,6 +138,33 @@ test('JSON is not reinterpreted and exact nested field lines survive schema diag
   assert.ok(parseExplainer('{"sources":{}}').document,'valid JSON with the wrong shape should reach schema validation');
 });
 
+test('JSON source locations include escaped string values and duplicate decoded keys', () => {
+  const json = String.raw`{"answer":{"a\u002fb":"quote: \" slash: \\ newline: \n", "next":7}}`;
+  const result = parseExplainer(json);
+  const { start, end } = result.sourceMap['/answer/a~1b'];
+  assert.equal(JSON.parse(json.slice(start, end)), result.document.answer['a/b']);
+  assert.equal(result.document.answer.next, 7);
+  const duplicate = parseExplainer(String.raw`{"answer":{"a\u002fb":"first", "a/b":"second"}}`);
+  assert.equal(duplicate.document, null);
+  assert.equal(duplicate.diagnostics[0].subject.path, '/answer/a~1b');
+});
+
+test('Markdown metadata points to the directive that assigned each value', () => {
+  const text = [
+    '# Title', '', 'Answer.', '', '@meta quality_profile=nonsense', '',
+    '@meta locale=en', '@meta repo_url=https://github.com/example/project repo_revision=main',
+    '@meta style=editorial', '', '## Why?', '', 'Details.',
+  ].join('\n');
+  const { document, sourceMap } = parseExplainer(text);
+  assert.equal(sourceMap['/meta/locale'].line, 7);
+  assert.equal(sourceMap['/meta/repository'].line, 8);
+  assert.equal(sourceMap['/meta/repository/url'].line, 8);
+  assert.equal(sourceMap['/meta/style'].line, 9);
+  const { diagnostics } = validateExplainer(document, { sourceMap });
+  const issue = diagnostics.find(({ subject }) => subject.path === '/meta/quality_profile');
+  assert.equal(issue?.subject.line, 5);
+});
+
 test('native shorthand preserves api to redis and source file references stay explicit',()=>{
   const result=parse(draft(`@sequence id=request
 | actor api | API | backend |
@@ -128,9 +218,99 @@ test('answer reasons, scope, numbered source syntax and explicit spans normalize
  for(const list of ['1. Ordered','- First\n  - Nested'])assert.equal(parseExplainer('# Title\n\nAnswer.\n\n'+list).document,null);
 });
 
+test('answer width accepts exact authored columns and locates invalid widths',()=>{
+ for(const span of [1,6,12]){
+  const result=parse(`# Title\n\nAnswer.\n\n@answer span=${span} scope="Example"\n\n## Why?\n\nText.`);
+  assert.equal(result.document.answer.span,span);
+  assert.equal(result.document.answer.scope,'Example');
+  assert.equal(validateExplainer(result.document).ok,true);
+ }
+ for(const span of [0,13,1.5]){
+  const result=parse(`# Title\n\nAnswer.\n\n@answer span=${span}\n\n## Why?\n\nText.`);
+  const checked=validateExplainer(result.document,{sourceMap:result.sourceMap});
+  assert.equal(checked.ok,false);
+  assert.ok(checked.diagnostics.some(d=>d.subject.path==='/answer/span'&&d.subject.line===5));
+ }
+ const invalid=parseExplainer('# Title\n\nAnswer.\n\n@answer span=wide\n\n## Why?\n\nText.');
+ assert.equal(invalid.document,null);
+});
+
+test('comparison row labels reject assessment tags with a repairable row diagnostic',()=>{
+ const tokens=['{good:Ready}','{caution:Delayed}','{bad:Blocked}','{good}','{caution}','{bad}'];
+ for(const header of ['| Status | Fulfillment |\n| --- | --- |','@comparison columns="Fulfillment"']) {
+   const rows=tokens.map((token,i)=>`| Status ${token} {#status-${i}} | Packed |`);
+   const source=draft([header,...rows].join('\n'));
+   const result=parseExplainer(source,{inputPath:'answer.md'});
+   assert.equal(result.document,null);
+   assert.equal(result.diagnostics.length,tokens.length);
+   result.diagnostics.forEach((issue,i)=>{
+     assert.equal(issue.code,'explainer/parse-comparison');
+     assert.equal(issue.severity,'error');
+     assert.equal(issue.subject.input,'answer.md');
+     assert.equal(issue.subject.line,source.split('\n').indexOf(rows[i])+1);
+     assert.match(issue.message,/column 0.*row label.*columns 1\+/i);
+     assert.ok(issue.supportedFixes.length);
+     assert.match(issue.evidence.example,/\|[^{}]+\|[^|]*\{good:/);
+   });
+   const repaired=parse(draft([header,...tokens.map((token,i)=>`| Status {#status-${i}} | Packed ${token} |`)].join('\n')));
+   const comparison=repaired.document.panels[0].blocks[0];
+   assert.deepEqual(comparison.rows.map(row=>row.id),tokens.map((_,i)=>`status-${i}`));
+   assert.deepEqual(comparison.rows.map(row=>row.cells[0].assessment),['good','caution','bad','good','caution','bad']);
+   assert.equal(validateExplainer(repaired.document).ok,true);
+ }
+});
+
+test('comparison row labels accept badge-shaped text inside code spans and link destinations',()=>{
+ const labels=['Literal `{good:Ready}`','`{caution}` and `{bad:Blocked}`','[Status API](https://example.com/{good})','[Docs](https://example.com/{bad:x}/path) `{good}`','Payload {`status: `good}'];
+ for(const header of ['| Status | Fulfillment |\n| --- | --- |','@comparison columns="Fulfillment"']) {
+   const result=parse(draft([header,...labels.map((label,i)=>`| ${label} {#status-${i}} | Packed {good} |`)].join('\n')));
+   const comparison=result.document.panels[0].blocks[0];
+   assert.deepEqual(comparison.rows.map(row=>[row.label,row.id]),labels.map((label,i)=>[label,`status-${i}`]));
+   assert.equal(validateExplainer(result.document).ok,true);
+ }
+});
+
+test('comparison row labels still reject badges outside code spans and link destinations',()=>{
+ const labels=['`code` {good:Ready}','[{caution:Delayed}](https://example.com)','**{bad}**','Status {good:`Ready`}'];
+ for(const header of ['| Status | Fulfillment |\n| --- | --- |','@comparison columns="Fulfillment"']) {
+   const result=parseExplainer(draft([header,...labels.map(label=>`| ${label} | Packed |`)].join('\n')),{inputPath:'answer.md'});
+   assert.equal(result.document,null);
+   assert.deepEqual(result.diagnostics.map(issue=>issue.code),labels.map(()=>'explainer/parse-comparison'));
+ }
+});
+
 test('comparison row IDs stay stable',()=>{
  const result=parse(draft('@comparison columns="A,B"\nCost {#cost-row} | Low {good} | High {bad}'));
  assert.equal(result.document.panels[0].blocks[0].rows[0].id,'cost-row');assert.equal(validateExplainer(result.document).ok,true);
+ const original=parse(draft('@comparison id=choices columns="A,B"\nCost | Low | High'));
+ const named=parse(draft('@comparison id=choices columns="A,B"\nCost {#named-cost} | Other | Other\nCost | Low | High\n\nRead [the named row](block:named-cost).'));
+ assert.equal(named.document.panels[0].blocks[0].rows[1].id,original.document.panels[0].blocks[0].rows[0].id,'an authored ID does not change the automatic identity of another row');
+ assert.equal(validateExplainer(named.document).ok,true);
+ const duplicate=parse(draft('@comparison columns="A,B"\nCost {#cost-row} | Low | High\nCost {#cost-row} | Other | Other'));
+ for(const document of [duplicate.document,parse(JSON.stringify(duplicate.document)).document]) {
+   const checked=validateExplainer(document);
+   assert.equal(checked.ok,false);
+   assert.ok(checked.diagnostics.some(entry=>entry.code==='explainer/duplicate-id'&&entry.subject.path==='/panels/0/blocks/0/rows/1/id'),'explicit row IDs must still identify a single target');
+ }
+});
+
+test('comparison tables preserve repeated labels as distinct rows',()=>{
+ const rows=['| Ready | 7 |','| Ready | 9 |','| Ready | 9 |','| Ready {#named-ready} | 11 |'];
+ for(const content of ['| Input | Value |\n| --- | --- |\n'+rows.join('\n'),'@comparison id=observations columns="Value"\n'+rows.join('\n')]) {
+   const input=draft(content+'\n\nRead [the named row](block:named-ready).');
+   const result=parse(input),table=result.document.panels[0].blocks[0];
+   const checked=validateExplainer(result.document,{sourceMap:result.sourceMap});
+   assert.equal(checked.ok,true,JSON.stringify(checked.diagnostics));
+   assert.deepEqual(table.rows.map(row=>row.label),['Ready','Ready','Ready','Ready']);
+   assert.deepEqual(table.rows.map(row=>row.cells[0].text),['7','9','9','11']);
+   assert.equal(new Set(table.rows.map(row=>row.id)).size,4);
+   assert.equal(table.rows[3].id,'named-ready');
+   assert.deepEqual(parse(input).document,result.document,'replaying the same source must keep its identities');
+   rows.forEach((row,index)=>{
+     const location=result.sourceMap[`/panels/0/blocks/0/rows/${index}/id`];
+     assert.equal(input.split('\n')[location.line-1],row,'each row retains its own source location');
+   });
+ }
 });
 
 test('reason lists immediately follow the conclusion and zero span reaches schema rejection',()=>{
@@ -180,8 +360,158 @@ test('an authored page style is kept and limited to the shipped styles',()=>{
   assert.equal(validateExplainer(parse('# T\n\nA.\n\n@meta style=neon\n\n## Q {#q}\n\nText.').document).ok,false);
 });
 
+test('node content references reuse explicit prose IDs and follow body edits without changing the native graph',()=>{
+  const draft='# T\n\nRead one shared explanation.\n\n@source docs title="Reference" url=https://example.com\n\n## How? {#how}\n\n@sequence id=flow\n| actor api | API | backend | block:api-notes | source:docs |\n| actor db | DB | database |\n| api | db | Read |\n\n@prose id=api-notes\n| First explanation. |';
+  const original=parse(draft), edited=parse(draft.replace('First explanation.','Updated explanation.'));
+  const block=original.document.panels[0].blocks[0];
+  assert.deepEqual(block.nodeBlocks,{api:'api-notes'});
+  assert.deepEqual(block.nodeSources,{api:'docs'});
+  const reordered=parse(draft.replace('| backend | block:api-notes | source:docs |','| source:docs | backend | block:api-notes |'));
+  assert.deepEqual(reordered.document.panels[0].blocks[0],block,'source cells keep their previously accepted positions');
+  assert.deepEqual(edited.document.panels[0].blocks[0],block);
+  assert.equal(edited.document.panels[0].blocks[1].text,'Updated explanation.');
+  assert.ok(!JSON.stringify(block.spec).includes('api-notes'));
+  assert.equal(validateExplainer(original.document).ok,true);
+  const invalid=parse(draft.replace('block:api-notes','block:missing'));
+  const result=validateExplainer(invalid.document,{sourceMap:invalid.sourceMap});
+  const diagnostic=result.diagnostics.find(entry=>entry.code==='explainer/unresolved-reference');
+  assert.equal(diagnostic.subject.line,10,'a missing reference points to its node row');
+  assert.equal(parseExplainer(draft.replace('block:api-notes','block:api-notes | block:other')).document,null);
+  const recursive=parse(draft.replace('block:api-notes','block:flow'));
+  assert.ok(validateExplainer(recursive.document).diagnostics.some(entry=>entry.code==='explainer/content-reference'));
+  const wrongNode=structuredClone(original.document);wrongNode.panels[0].blocks[0].nodeBlocks={missing:'api-notes'};
+  assert.ok(validateExplainer(wrongNode).diagnostics.some(entry=>entry.code==='explainer/diagram-node'));
+});
+
+test('diagram references reject message, phase, edge and field rows at the authored line',()=>{
+  const sequence='@sequence id=flow\n| actor api | API | backend |\n| actor db | DB | database |';
+  for(const reference of ['block:api-notes','source:docs'])for(const [declaration,row,tail]of [
+    [sequence,`| api | db | Read | ${reference} |`,''],
+    [sequence,`| phase | Read phase | ${reference} |`,'\n| api | db | Read |'],
+    ['@architecture id=flow\n| api | API | backend |\n| db | DB | database |',`| api > db | Read | ${reference} |`,''],
+    ['@erd id=flow\n| entity api | API |',`| api.id | bigint | pk | ${reference} |`,''],
+  ]){
+    const text=draft(`${declaration}\n${row}${tail}\n\n@prose id=api-notes\n| Explain the API. |`);
+    const result=parseExplainer(text,{inputPath:'answer.md'});
+    assert.equal(result.document,null,row);
+    const issue=result.diagnostics.find(d=>d.message==='A content reference belongs to a node, actor or entity row.');
+    assert.ok(issue,row);
+    assert.equal(issue.subject.line,text.split('\n').indexOf(row)+1,row);
+  }
+});
+
+test('declared nodes retain every previously accepted source-cell position',()=>{
+  for(const [type,cells,before,after]of [
+    ['architecture',['api','API','backend'],'','\n| db | DB | database |\n| api > db | Read |'],
+    ['workflow',['api','API','backend','serve'],'| lane serve | Serve |\n','\n| db | DB | database | serve |\n| api > db | Read |'],
+    ['sequence',['actor api','API','backend'],'','\n| actor db | DB | database |\n| api | db | Read |'],
+    ['erd',['entity api','API'],'','\n| api.id | bigint | pk |'],
+  ]){
+    const make=row=>draft(`@${type} id=flow\n${before}| ${row.join(' | ')} |${after}`);
+    const native=parse(make(cells)).document.panels[0].blocks[0].spec;
+    for(let index=1;index<=cells.length;index++){
+      const row=[...cells];row.splice(index,0,'source:docs');
+      const {document}=parse(make(row)),block=document.panels[0].blocks[0];
+      assert.deepEqual(block.nodeSources,{api:'docs'},`${type} cell ${index}`);
+      assert.deepEqual(block.spec,native,`${type} cell ${index}`);
+      assert.equal(validateExplainer(document).ok,true,`${type} cell ${index}`);
+    }
+  }
+});
+
+test('node references accept each documented content block and reject duplicate source bindings',()=>{
+  for(const body of [
+    '@prose id=notes\n| Explain the API. |',
+    '@callout id=notes level=note\n| Check this condition. |',
+    '@list id=notes\n| Check the request. |\n| Read the response. |',
+    '@facts id=notes\n| Owner | API team |',
+  ]){
+    const {document}=parse(draft(`@sequence id=flow\n| actor api | API | backend | block:notes |\n| actor db | DB | database |\n| api | db | Read |\n\n${body}`));
+    assert.deepEqual(document.panels[0].blocks[0].nodeBlocks,{api:'notes'});
+    assert.equal(validateExplainer(document).ok,true,body);
+  }
+  const duplicate=parseExplainer(draft('@sequence id=flow\n| actor api | API | backend | source:docs | source:docs |\n| actor db | DB | database |\n| api | db | Read |'));
+  assert.equal(duplicate.document,null);
+  assert.ok(duplicate.diagnostics.some(d=>d.message==='A node accepts one reference of each kind.'));
+});
+
 test('a badge-only comparison cell and a route written in the node column are accepted',()=>{
   const {document}=parse('# T\n\nA.\n\n## Q {#q}\n\n| Trap | Verdict |\n| --- | --- |\n| Flood car | {bad:Drop} |\n\n@sequence id=flow\n| actor a | A |\n| actor b | B |\n| a | b | hi |\n\n@steps id=walk\n| one | Hello | Detail | flow | a~b |\n| two | Back | Detail | flow | b |');
   assert.deepEqual(document.panels[0].blocks[0].rows[0].cells[0],{text:'Drop',assessment:'bad',verdict:'Drop'});
   assert.deepEqual(document.panels[0].blocks[2].items[0].target,{diagram:'flow',route:['a','b']});
+});
+
+test('heading line terminators remain literal text without crashing the parser (#1083)',()=>{
+  for(const separator of ['\r','\u2028','\u2029']) {
+    const source=`# Title${separator}continued {#heading}\n\nAnswer.\n\n## Question${separator}continued {#question span=7}\n\nText.\n`;
+    const result=parse(source);
+    assert.equal(result.document.meta.title,`Title${separator}continued`);
+    assert.equal(result.document.panels[0].title,`Question${separator}continued`);
+    assert.equal(result.document.meta.id,'heading');
+    assert.equal(result.document.panels[0].id,'question');
+    assert.equal(result.document.panels[0].span,7);
+    assert.equal(result.sourceText,source);
+    assert.equal(validateExplainer(result.document).ok,true);
+    const range=result.sourceMap['/panels/0'];
+    assert.equal(range.line,5);
+    assert.equal(source.slice(range.start,range.end),`## Question${separator}continued {#question span=7}\n\nText.\n`);
+  }
+  const malformed=parseExplainer('# Title\r\rAnswer.\r\r## Question\r\rText.\r');
+  assert.equal(malformed.document,null);
+  assert.ok(malformed.diagnostics.length);
+  assert.ok(malformed.diagnostics.every(entry=>entry.code.startsWith('explainer/parse-')));
+});
+
+test('workflow shorthand uses final page locale without moving its source locations (#1082)',()=>{
+ const workflow='@workflow\n| a | Build | backend |\n| b | Ship | backend |\n| c | Roll back | backend |\n| a > b | green |\n| a > c | red |\n';
+ const header='# Release flow\n\nA build ships or rolls back.\n\n';
+ const panel='## What happens? {#question}\n\n';
+ const early=parse(header+'@meta locale=en\n\n'+panel+workflow);
+ const source=header+panel+workflow+'\n@meta locale=en quality_profile=standard\n';
+ const late=parse(source);
+ assert.equal(late.document.meta.locale,'en');
+ assert.equal(late.document.panels[0].blocks[0].spec.lanes[1].label,'Branch 1');
+ assert.equal(late.document.panels[0].blocks[0].spec.meta.quality_profile,'showcase','late metadata does not change the original shorthand quality');
+ const original=parse(header+panel+workflow);
+ assert.equal(late.document.panels[0].blocks[0].id,original.document.panels[0].blocks[0].id,'locale cannot change an automatic source anchor');
+ assert.deepEqual(late.document.panels[0].blocks[0],early.document.panels[0].blocks[0]);
+ const location=late.sourceMap['/panels/0/blocks/0/spec/lanes/1/label'];
+ assert.equal(location.start,source.indexOf('@workflow'));
+ assert.ok(source.slice(location.start,location.end).startsWith(workflow.trimEnd()));
+ assert.equal(late.sourceMap['/meta/locale'].start,source.indexOf('@meta'));
+});
+
+test('a data chart stores horizontal orientation and a series for each value column',()=>{
+  const chart='@chart type=bar data=latency.csv x=day y=p50,p99 orientation=horizontal series=bar,line';
+  const result=parse(draft(chart));
+  assert.deepEqual(result.document.panels[0].blocks[0].data,{
+    path:'latency.csv',kind:'bar',x:'day',y:['p50','p99'],orientation:'horizontal',series:['bar','line'],
+  });
+  const plain=parse(draft('@chart type=bar data=latency.csv x=day y=p50,p99'));
+  assert.deepEqual(plain.document.panels[0].blocks[0].data,{path:'latency.csv',kind:'bar',x:'day',y:['p50','p99']});
+});
+
+test('a data chart rejects orientation and series that do not match the columns',()=>{
+  const cases=[
+    ['@chart type=bar data=latency.csv x=day y=p50,p99 series=bar','series= names 1 kind(s) but y= selects 2 column(s); give one kind per value column.'],
+    ['@chart type=bar data=latency.csv x=day y=p50,p99 series=bar,pie','Each series= entry must be bar or line.'],
+    ['@chart type=bar data=latency.csv x=day y=p50,p99 series=bar,,line','series= has an empty entry. Give one bar or line per value column, with no blank items.'],
+    ['@chart type=bar data=latency.csv x=day y=p50 orientation=vertical','orientation= is horizontal. Omit it for a vertical chart.'],
+    ['@chart type=pie data=latency.csv x=day y=p50 orientation=horizontal','orientation=horizontal applies to bar and line charts, not pie.'],
+    ['@chart type=pie data=latency.csv x=day y=p50 series=bar','A pie chart plots one value column; series= applies to bar and line charts.'],
+  ];
+  for(const [content,message] of cases){
+    const result=parseExplainer(draft(content),{inputPath:'answer.md'});
+    assert.equal(result.document,null,content);
+    assert.deepEqual(result.diagnostics.map(item=>[item.code,item.message]),[['explainer/parse-chart',message]],content);
+  }
+});
+
+test('the meta line turns the feedback footer off and on, and refuses another value',()=>{
+  assert.equal(parse(draft('@meta locale=en feedback_links=false')).document.meta.feedback_links,false);
+  assert.equal(parse(draft('@meta feedback_links=true')).document.meta.feedback_links,true);
+  assert.equal(parse(draft('@meta locale=en')).document.meta.feedback_links,undefined);
+  const refused=parseExplainer(draft('@meta feedback_links=no'),{inputPath:'answer.md'});
+  assert.equal(refused.document,null);
+  assert.ok(refused.diagnostics.some(item=>/feedback_links must be true or false/.test(item.message)),JSON.stringify(refused.diagnostics));
 });

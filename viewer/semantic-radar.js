@@ -55,8 +55,7 @@
         nodeLayer.textContent = '';
         nodes = [];
         Array.prototype.forEach.call(diagram.querySelectorAll('[data-node-id]'), function (node) {
-          var box;
-          try { box = node.getBBox(); } catch (_) { box = null; }
+          var box = Archify.view.diagramBounds(node);
           if (!box || box.width <= 0 || box.height <= 0) return;
           var id = node.getAttribute('data-node-id');
           var rect = document.createElementNS(namespace, 'rect');
@@ -559,6 +558,7 @@
         if (node) focusNode(node.getAttribute('data-radar-node-id'));
       });
       surface.addEventListener('keydown', function (event) {
+        if (event.isComposing || event.keyCode === 229) return;
         if (event.key === 'Escape') {
           event.preventDefault();
           event.stopPropagation();
@@ -587,6 +587,7 @@
         sync();
       });
       document.addEventListener('keydown', function (event) {
+        if (event.isComposing || event.keyCode === 229) return;
         if (!panelDrag || event.key !== 'Escape') return;
         finishPanelDrag({
           pointerId: panelDrag.pointerId,

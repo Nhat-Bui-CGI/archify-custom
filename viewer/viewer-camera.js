@@ -19,6 +19,8 @@
       var autoScrollUntil = 0;
       var originalFlowHeight = container.style.getPropertyValue('height');
       var originalFlowHeightPriority = container.style.getPropertyPriority('height');
+      var originalFlowAlignment = container.style.getPropertyValue('align-items');
+      var originalFlowAlignmentPriority = container.style.getPropertyPriority('align-items');
       var compactPageFlow = false;
 
       var viewBox = svg.viewBox && svg.viewBox.baseVal;
@@ -167,10 +169,16 @@
             .reduce(function (total, key) { return total + (parseFloat(style[key]) || 0); }, 0);
           var flowHeight = Math.ceil(height * camera.scale + Math.max(0, camera.y) + chrome) + 'px';
           if (container.style.getPropertyValue('height') !== flowHeight) container.style.setProperty('height', flowHeight);
+          // The SVG keeps its unscaled layout box while the container is
+          // compacted. Centering that box would push the drawing above the
+          // frame, so pin its top until the ordinary flow is restored.
+          if (container.style.getPropertyValue('align-items') !== 'flex-start') container.style.setProperty('align-items', 'flex-start');
           compactPageFlow = true;
         } else if (compactPageFlow) {
           if (originalFlowHeight) container.style.setProperty('height', originalFlowHeight, originalFlowHeightPriority);
           else container.style.removeProperty('height');
+          if (originalFlowAlignment) container.style.setProperty('align-items', originalFlowAlignment, originalFlowAlignmentPriority);
+          else container.style.removeProperty('align-items');
           compactPageFlow = false;
         }
       }
@@ -182,6 +190,7 @@
           var rendered = sampleRenderedState();
           syncPageFlow(rendered);
           clipToViewport(rendered);
+          if (Archify.directEdit && Archify.directEdit.active()) Archify.directEdit.schedulePosition();
           if (Archify.radar && Archify.radar.isOpen()) Archify.radar.sync();
           if (Archify.readerLayout && typeof Archify.readerLayout.syncLegend === 'function') Archify.readerLayout.syncLegend();
           if (!cameraSettled(rendered)) clipFrame = requestAnimationFrame(sample);
@@ -378,13 +387,25 @@
         }
         return wanted;
       }
+      // getBBox omits the group's own transform. Cancel the root viewport
+      // transform so edits are measured in diagram units at any camera zoom.
+      function diagramBounds(node) {
+        try {
+          const box = node.getBBox();
+          const matrix = svg.getCTM().inverse().multiply(node.getCTM());
+          const x = box.x, y = box.y, right = x + box.width, bottom = y + box.height;
+          const corners = [[x, y], [right, y], [right, bottom], [x, bottom]]
+            .map(([cx, cy]) => new DOMPoint(cx, cy).matrixTransform(matrix));
+          const xs = corners.map(point => point.x), ys = corners.map(point => point.y);
+          const left = Math.min(...xs), top = Math.min(...ys);
+          return new DOMRect(left, top, Math.max(...xs) - left, Math.max(...ys) - top);
+        } catch (_) { return null; }
+      }
       function boxesFor(ids, includeNeighbors) {
         var wanted = semanticIds(ids, includeNeighbors);
         return Array.prototype.slice.call(svg.querySelectorAll('[data-node-id]'))
           .filter(function (node) { return wanted[node.getAttribute('data-node-id')]; })
-          .map(function (node) {
-            try { return node.getBBox(); } catch (_) { return null; }
-          })
+          .map(diagramBounds)
           .filter(Boolean);
       }
       function frameDesktop(ids, options) {
@@ -555,7 +576,8 @@
       outBtn.addEventListener('click', function () { zoom(state.scale - 0.25); });
       resetBtn.addEventListener('click', reset);
       container.addEventListener('pointerdown', function (event) {
-        if (state.scale <= 1 || event.button !== 0 || event.target.closest('.diagram-nav, .focus-chip, .node-finder, .diagram-guide, .overview-map, .route-probe, .semantic-lens') || event.target.closest('[data-node-id]') || event.target.closest('[data-relationship-hit-key]')) return;
+        if (state.scale <= 1 || event.button !== 0 || event.target.closest('.diagram-nav, .focus-chip, .node-finder, .diagram-guide, .overview-map, .route-probe, .semantic-lens')) return;
+        if (event.target.closest('[data-node-id], [data-relationship-hit-key]') && !document.documentElement.hasAttribute('data-edit-pan')) return;
         interruptCamera();
         drag = { startX: event.clientX, startY: event.clientY, x: state.x, y: state.y, moved: false };
         container.classList.add('is-panning');
@@ -604,6 +626,7 @@
         zoomIn: function () { zoom(state.scale + 0.25); },
         zoomOut: function () { zoom(state.scale - 0.25); },
         reset: reset,
+        diagramBounds: diagramBounds,
         reveal: reveal,
         centerAt: centerAt,
         logicalViewport: logicalViewport,

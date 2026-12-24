@@ -5,7 +5,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createRouter } from '../archify/renderers/architecture/routing.mjs';
+import { connectionLabelBoxAt, createArchitectureRouter, createRouter, parallelFrameRunLength } from '../archify/renderers/architecture/routing.mjs';
+import { placeCrossedLeaf } from '../archify/renderers/architecture/crossed-leaf-placement.mjs';
+import { createBoundaryLayout } from '../archify/renderers/architecture/architecture-boundaries.mjs';
+import { frameBorderSegments, labelPoint, rectsOverlap, segmentRectClearance } from '../archify/renderers/shared/geometry.mjs';
 
 const cli = fileURLToPath(new URL('../archify/bin/archify.mjs', import.meta.url));
 
@@ -115,6 +118,76 @@ test('architecture straightens a dogleg between facing nodes that overlap across
   assert.equal(points.length, 2, JSON.stringify(points));
   assert.equal(points[0][1], points[1][1]);
   assert.ok(points[0][1] >= 146 && points[0][1] <= 164, JSON.stringify(points));
+});
+
+test('a long exit bypass clears the side of a frame without enlarging the canvas', () => {
+  const boxes = new Map([
+    box('client', 262, 78, 120, 60), box('peer', 262, 234, 120, 60), box('service', 254, 558, 120, 60),
+  ]);
+  const frame = { x: 232, y: 48, width: 180, height: 266, radius: 12, wraps: ['client', 'peer'] };
+  const edge = { from: 'client', to: 'service', label: 'Connect' };
+  const router = createArchitectureRouter(boxes, [edge], { automaticPlacement: true, frames: [frame], separateRuns: true });
+  const borders = frameBorderSegments(frame);
+  router.simplifyFinishedRoutes([550, 700], borders, () => true);
+  const { points } = router.pathFor(edge);
+  assert.ok(points.every(([x, y]) => x >= 0 && x <= 550 && y >= 0 && y <= 700));
+  assert.equal(parallelFrameRunLength(points, borders, 20), 0);
+});
+
+test('a frame title leaves room beside a vertical route even when its mask already clears the stroke', () => {
+  const { slideTitleOffRoutes } = createBoundaryLayout({ enforcesBoundaryTitleComposition: true, whollyInferred: true });
+  const frame = { x: 0, y: 0, width: 460, height: 160 };
+  const title = { x: 4, y: 4, width: 90, height: 16 };
+  const segments = [99, 230].map(x => ({ start: [x, -40], end: [x, 60] }));
+  const pill = { x: 155, y: -24, width: 150, height: 22 };
+  slideTitleOffRoutes(frame, title, [], { titleRouteSegments: segments, boxes: new Map(), connectionLabels: [pill] });
+  assert.equal(title.y, 4);
+  assert.ok(title.x >= 0 && title.x + title.width <= frame.width);
+  assert.ok(!rectsOverlap(title, pill, 12));
+  for (const segment of segments) assert.ok(segmentRectClearance(segment, title) >= 14);
+});
+
+test('a free title rail recovers its left inset after the blocking route moves', () => {
+  const { slideTitleOffRoutes } = createBoundaryLayout({ enforcesBoundaryTitleComposition: true, whollyInferred: true });
+  const frame = { x: 30, y: 0, width: 460, height: 160 };
+  const title = { x: 34, y: 4, width: 90, height: 16 };
+  const scene = { boxes: new Map(), connectionLabels: [] };
+  for (const x of [80, 240]) {
+    const entry = { start: [x, -20], end: [x, 50] };
+    slideTitleOffRoutes(frame, title, [], { ...scene, titleRouteSegments: [entry] });
+    assert.ok(segmentRectClearance(entry, title) >= 16);
+  }
+  assert.equal(title.x, frame.x + 4);
+});
+
+test('a previously shifted frame title can wrap into a tight slot at the left inset', () => {
+  const { slideTitleOffRoutes } = createBoundaryLayout({ enforcesBoundaryTitleComposition: true, whollyInferred: true });
+  const frame = { x: 10, y: 0, width: 210, height: 160, memberTop: 30, label: 'Primary region Storage service' };
+  const title = { x: 40, y: 4, width: 172, height: 16, fontSize: 9 };
+  const segments = [110, 190].map(x => ({ start: [x, -20], end: [x, 180] }));
+  // The 93-unit wrapped mask fits at x=14, but an eight-unit gap would need x=9.
+  slideTitleOffRoutes(frame, title, [], {
+    titleRouteSegments: segments, boxes: new Map(), connectionLabels: [],
+    clearsInk: rect => segments.every(segment => segmentRectClearance(segment, rect) >= 3),
+  });
+  assert.equal(title.lines?.join(''), frame.label);
+  assert.equal(title.x, frame.x + 4);
+  assert.ok(title.y >= frame.y && title.y + title.height < frame.memberTop);
+  for (const segment of segments) assert.ok(segmentRectClearance(segment, title) >= 3);
+});
+
+test('a frame title fits between exits when all three standard bottom positions have a route', () => {
+  const { slideTitleOffRoutes } = createBoundaryLayout({ enforcesBoundaryTitleComposition: true, whollyInferred: true });
+  const frame = { x: 0, y: 0, width: 480, height: 160 };
+  const title = { x: 4, y: 8, width: 90, height: 16 };
+  const segments = [
+    { start: [0, 14], end: [480, 14] },
+    ...[45, 240, 440].map(x => ({ start: [x, 110], end: [x, 210] })),
+  ];
+  slideTitleOffRoutes(frame, title, [], { titleRouteSegments: segments, boxes: new Map(), connectionLabels: [] });
+  assert.ok(title.x >= 0 && title.x + title.width <= frame.width);
+  assert.ok(title.y >= 0 && title.y + title.height <= frame.height);
+  for (const segment of segments) assert.ok(segmentRectClearance(segment, title) > 2);
 });
 
 test('showcase slides a boundary title off a route that crosses its rail', t => {
@@ -234,4 +307,64 @@ test('a two-bend automatic branch can use a clear corner without disturbing the 
     }
     assert.deepEqual(connections, original);
   }
+});
+
+test('an automatic route can cross a clear channel below a neighboring card in two bends', () => {
+  const boxes = new Map([
+    box('producer', 320, 398, 150, 64), box('renderer', 570, 398, 150, 64),
+    box('stage', 570, 550, 150, 64), box('page', 812, 550, 150, 64),
+    box('reader', 320, 550, 150, 64),
+  ]);
+  const opens = { from: 'reader', to: 'page', label: 'opens' };
+  const connections = [
+    { from: 'producer', to: 'stage', label: 'stage file', variant: 'dashed' },
+    { from: 'renderer', to: 'page', label: 'load page' },
+    opens,
+  ];
+  const frames = [{ x: 290, y: 368, width: 702, height: 266, radius: 12 }];
+  const router = createArchitectureRouter(boxes, connections, { frames, automaticPlacement: true });
+  const route = router.pathFor(opens);
+  assert.ok(route.points.length <= 4, JSON.stringify(route.points));
+  const length = route.points.slice(1).reduce((total, [x, y], index) =>
+    total + Math.abs(x - route.points[index][0]) + Math.abs(y - route.points[index][1]), 0);
+  assert.ok(length <= 450, 'the two-turn path stays in the gap below the stage card');
+  const label = connectionLabelBoxAt(opens, route.labelAt || labelPoint(opens, route.points));
+  const gap = points => Math.min(...points.slice(1).map((end, index) =>
+    segmentRectClearance({ start: points[index], end }, label)));
+  const ownGap = gap(route.points);
+  assert.ok(ownGap <= 14, 'the label reads beside the arrow');
+  for (const other of connections.filter(conn => conn !== opens)) {
+    assert.ok(gap(router.pathFor(other).points) > ownGap, 'the label follows the reader arrow');
+  }
+  assert.ok(router.crossingPairs().every(pair => !pair.includes(opens)));
+});
+
+test('a crossed terminal branch can move inside its frame and clear the long route', () => {
+  const boxes = new Map([
+    box('gateway', 160, 518, 172, 66), box('manager', 767, 220, 172, 62),
+    box('service', 452, 380, 172, 66), box('store', 767, 382, 172, 62),
+    box('processor', 610, 732, 172, 64), box('worker', 610, 892, 172, 64),
+  ]);
+  const [write, control, launch] = [
+    { from: 'service', to: 'store', label: 'dispatches · messages' },
+    { from: 'manager', to: 'processor', label: 'control', variant: 'emphasis' },
+    { from: 'manager', to: 'worker', label: 'launch' },
+  ];
+  const connections = [write, control, launch];
+  const frames = [
+    { x: 130, y: 190, width: 839, height: 414, radius: 12, wraps: ['gateway', 'manager', 'service', 'store'] },
+    { x: 580, y: 702, width: 232, height: 274, radius: 12, wraps: ['processor', 'worker'] },
+  ];
+  const makeRouter = components => createArchitectureRouter(components, connections, { frames, automaticPlacement: true });
+  const baseline = makeRouter(boxes);
+  assert.deepEqual(baseline.crossingPairs(), [[write, control]]);
+  const placement = placeCrossedLeaf(boxes, connections, frames, baseline, makeRouter);
+  assert.equal(placement?.box.id, 'store');
+  assert.deepEqual(placement.router.crossingPairs(), []);
+  assert.ok(placement.router.pathFor(control).points.length <= 4);
+  assert.ok(placement.router.pathFor(write).points.length <= 4);
+  assert.equal(boxes.get('store').x, 767, 'the caller still owns the original placement');
+
+  const pinned = new Map(boxes).set('store', { ...boxes.get('store'), pos: [767, 382] });
+  assert.equal(placeCrossedLeaf(pinned, connections, frames, makeRouter(pinned), makeRouter), null);
 });

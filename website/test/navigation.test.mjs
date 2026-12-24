@@ -27,10 +27,10 @@ test('all built pages expose one shared top navigation and the correct current p
     assert.ok(nav, page);
     const links = nodes(nav).filter(node => node.tagName === 'a' && hasClass(node, 'nav-link'));
     assert.deepEqual(links.map(resolvedHref), [
-      ...['guide', 'gallery', 'start', 'community'].map(hrefFor), 'https://github.com/tt-a1i/archify',
+      ...['guide', 'gallery', 'start', 'community', 'contributors'].map(hrefFor), 'https://github.com/tt-a1i/archify',
     ], page);
     assert.deepEqual(links.filter(node => attr(node, 'aria-current') === 'page').map(resolvedHref),
-      ['index', 'agent-diagrams', 'cases/mco-runtime'].includes(page) ? [] : [hrefFor(page)], page);
+      ['index', 'cases', 'agent-diagrams', 'compare', 'benchmark', 'mermaid-alternative', 'mermaid-editor', 'claude-code-codex-diagrams', 'offline-edit-excalidraw-pptx', 'pr-diff-ci-drift', 'local-offline-private-codebase'].includes(page) || page.startsWith('cases/') ? [] : [hrefFor(page)], page);
     const community = links.find(node => resolvedHref(node) === hrefFor('community'));
     if (page === 'index' || page === 'guide') {
       assert.equal(attr(community, 'data-i18n'), page === 'index' ? 'nav-community' : 'navCommunity', page);
@@ -41,10 +41,10 @@ test('all built pages expose one shared top navigation and the correct current p
     if (page === 'index') {
       const install = nodes(nav).find(node => hasClass(node, 'nav-cta'));
       const destination = new URL(resolvedHref(install));
-      assert.equal(destination.href, hrefFor('start') + '#install', 'homepage installation opens the agent-aware setup');
+      assert.equal(destination.href, `${origin}${lang === 'zh' ? `zh${extension}` : ''}#quickstart`, 'homepage installation opens the quick start');
     }
     const row = nodes(nav).find(node => hasClass(node, 'nav-links'));
-    assert.equal(nodes(row).filter(node => node.tagName === 'a').length, 5, page);
+    assert.equal(nodes(row).filter(node => node.tagName === 'a').length, 6, page);
   }
 });
 

@@ -93,10 +93,13 @@ svg[data-preset="azure"] [data-azure-node] > rect { fill: transparent; stroke: t
    for every other preset and diagram type. */
 svg[data-node-ui][data-preset="azure"] g[data-node-id][data-azure-node] > rect:not(.c-mask) { fill: transparent; stroke: transparent; filter: none; }
 svg[data-preset="azure"] .c-grid { stroke: transparent; }
-svg[data-preset="azure"] [data-architecture-badges] { display: none; }
-svg[data-preset="azure"] [data-azure-node] > text[data-node-label] { transform: translateY(var(--azure-label-dy)); font-size: var(--azure-label-font); }
-svg[data-preset="azure"] [data-azure-node] > text[data-detail="context"] { transform: translateY(var(--azure-sub-dy)); }
-svg[data-preset="azure"] [data-azure-node] > text[data-detail="fine"] { transform: translateY(var(--azure-tag-dy)); }
+svg[data-preset="azure"] [data-architecture-badges],
+svg[data-preset="azure"] [data-azure-node] > [data-semantic-sigil],
+svg[data-preset="azure"] [data-azure-node] > [data-sigil-anchor],
+svg[data-preset="azure"] [data-azure-node] > [data-brand-mark] { display: none; }
+svg[data-preset="azure"] [data-azure-node] > text[data-node-label] { text-anchor: middle; transform: translate(var(--azure-label-dx, 0px), var(--azure-label-dy, 0px)); font-size: var(--azure-label-font); }
+svg[data-preset="azure"] [data-azure-node] > text[data-detail="context"] { text-anchor: middle; transform: translate(var(--azure-sub-dx, 0px), var(--azure-sub-dy, 0px)); }
+svg[data-preset="azure"] [data-azure-node] > text[data-detail="fine"] { text-anchor: middle; transform: translate(var(--azure-tag-dx, 0px), var(--azure-tag-dy, 0px)); }
 svg[data-preset="azure"] .c-region { fill: none; stroke: var(--lane-stroke); stroke-width: 1; }
 svg[data-preset="azure"] [data-graph-role="structural-frame"][data-composition-frame-kind="subscription"] { stroke-dasharray: 8 4; }
 svg[data-preset="azure"] [data-graph-role="structural-frame"][data-composition-frame-kind="resource-group"],

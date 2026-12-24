@@ -4,6 +4,8 @@
   ══════════════════════════════════════ */
   const LANGS = JSON.parse(document.getElementById('site-copy').textContent);
   const DEFAULT_PROOF_LABELS = JSON.parse(document.getElementById('site-proof-labels').textContent);
+  const ROUTE_CONFIG = JSON.parse(document.getElementById('site-route').textContent);
+  const ARTIFACT_EXT = ROUTE_CONFIG.cloudflare ? '' : '.html';
 
   /* The MAP beat clears focus/lens with a fragment that names no element: an
      empty '#' would make the browser scroll the indicated "top of document"
@@ -15,7 +17,7 @@
      animates its own camera on hashchange. */
   const PROOFS = {
     signal: {
-      artifact: 'gallery/artifacts/agent-tool-call.workflow.html',
+      artifact: `gallery/artifacts/agent-tool-call.workflow${ARTIFACT_EXT}`,
       hash: '#focus=planner&reach=downstream',
       beats: [MAP, '#focus=planner&reach=downstream', '#focus=approval&reach=upstream', '#lens=security~database'],
       iframeTitle: { en: 'Agent Tool Call live Archify proof', zh: '智能体工具调用 Archify 实时成品' },
@@ -24,7 +26,7 @@
       title: DEFAULT_PROOF_LABELS.title
     },
     blueprint: {
-      artifact: 'gallery/artifacts/production-deployment.architecture.html',
+      artifact: `gallery/artifacts/production-deployment.architecture${ARTIFACT_EXT}`,
       hash: '#lens=backend~database',
       beats: [MAP, '#focus=gateway&reach=downstream', '#focus=postgres&reach=upstream', '#lens=backend~database'],
       iframeTitle: { en: 'Production Deployment live Archify proof', zh: '生产部署架构 Archify 实时成品' },
@@ -33,7 +35,7 @@
       title: { en: 'Production Deployment — regions, ownership, state, and audit', zh: '生产部署——区域、归属、状态与审计边界' }
     },
     leave: {
-      artifact: 'cases/life/leave-plan.workflow.html',
+      artifact: `cases/life/leave-plan.workflow${ARTIFACT_EXT}`,
       hash: '#focus=spring&reach=downstream',
       beats: [MAP, '#focus=spring&reach=downstream', '#focus=done&reach=upstream', '#lens=backend~security'],
       iframeTitle: { en: 'Annual leave plan live Archify artifact', zh: '年假规划 Archify 实时成品' },
@@ -42,7 +44,7 @@
       title: { en: 'Annual leave — four breaks, two rules, zero days wasted', zh: '一年的年假——四次拼假、两条规则、一天不浪费' }
     },
     classic: {
-      artifact: 'gallery/artifacts/cache-miss.sequence.html',
+      artifact: `gallery/artifacts/cache-miss.sequence${ARTIFACT_EXT}`,
       hash: '#route=web~db',
       embedHash: '#focus=web&reach=downstream',
       beats: [MAP, '#focus=web&reach=downstream', '#focus=db&reach=upstream', '#lens=database~security'],
@@ -58,14 +60,14 @@
      storage or keyboard focus, so a visitor's saved choices and scrolling stay theirs. */
   const PAGES = {
     tls: {
-      page: 'cases/explainer/tls-first-visit.html',
+      page: `cases/explainer/tls-first-visit${ARTIFACT_EXT}`,
       name: { en: 'First HTTPS Visit', zh: '第一次打开 HTTPS' },
       meta: { en: 'One-page answer · 4 panels · sequence diagram', zh: '一页式解答 · 4 个面板 · 时序图' },
       title: { en: 'What happens when a browser opens an HTTPS site for the first time?', zh: '浏览器第一次打开 HTTPS 网站时发生了什么？' },
       ask: 'Why is one round trip enough?'
     },
     repo: {
-      page: 'cases/explainer/finalize-delivery.html',
+      page: `cases/explainer/finalize-delivery${ARTIFACT_EXT}`,
       name: { en: 'Read a Repo', zh: '读代码仓库' },
       meta: { en: 'One-page answer · 4 panels · code pinned to a commit', zh: '一页式解答 · 4 个面板 · 代码固定到提交' },
       title: { en: 'Which modules does Archify finalize pass through, and how is the last good file kept?', zh: 'Archify finalize 经过哪些模块？失败时旧产物怎么保住？' },
@@ -464,10 +466,6 @@
     button.addEventListener('mouseenter', () => { if (window.matchMedia('(hover: hover)').matches) selectType(item.dataset.type); });
   });
 
-  /* ══ Light/dark compare ══ */
-  const compareStage = $('compare-stage');
-  $('compare-range').addEventListener('input', event => compareStage.style.setProperty('--split', `${event.target.value}%`));
-
   /* ══ Agent command switcher ══ */
   const agentCommand = $('agent-command');
   const agentTabs = [...document.querySelectorAll('.agent-tabs button')];
@@ -476,7 +474,7 @@
     agentRevision++;
     agentTabs.forEach(t => { const on = t === tab; t.setAttribute('aria-selected', String(on)); t.tabIndex = on ? 0 : -1; });
     $('agent-copy-status').textContent = '';
-    agentCommand.textContent = `npx -y skills add tt-a1i/archify --skill archify --agent ${tab.dataset.agent} --global --copy --yes`;
+    agentCommand.textContent = `npx -y skills@latest add https://archify.si --skill archify --skill archify-pr --agent ${tab.dataset.agent} --global --copy --yes`;
     if (focus) tab.focus();
   }
   agentTabs.forEach((tab, i) => {
@@ -493,19 +491,22 @@
   document.querySelectorAll('.cmd-copy').forEach(button => {
     let attempt = 0;
     const status = $(button.getAttribute('aria-describedby'));
+    const fallbackText = button.dataset.copyText ? $('hero-copy-fallback') : null;
     const sourceText = () => button.dataset.copyText || $(button.dataset.copyFrom).textContent;
     button.addEventListener('click', async () => {
       const current = ++attempt, text = sourceText(), revision = agentRevision;
       status.textContent = '';
+      if (fallbackText) fallbackText.hidden = true;
       const isCurrent = () => current === attempt && (!button.dataset.copyFrom || revision === agentRevision) && text === sourceText();
       const ok = await ArchifyClipboard.copy(text, isCurrent);
       if (!isCurrent()) return;
+      if (fallbackText) fallbackText.hidden = ok;
       status.textContent = LANGS[lang][ok ? 'copySuccess' : 'copyFailure'];
     });
   });
 
   /* ══ Demo lightbox — zero network cost until the trigger is pressed ══ */
-  const DEMO_SRC = 'https://github.com/user-attachments/assets/78570807-ba1d-4737-953f-55504a378a87';
+  const DEMO_SRC = 'https://github.com/user-attachments/assets/6a0d6637-e3af-43af-a733-4b4b53da0542';
   const demoOpen = $('demo-open');
   const demoDialog = $('demo-dialog');
   const demoVideo = $('demo-video');

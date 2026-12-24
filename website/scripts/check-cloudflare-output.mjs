@@ -4,11 +4,12 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parse } from 'parse5';
 import { canonicalPath, sitePages } from '../src/data/site-urls.mjs';
+import { contributorPaths } from './publish-seo.mjs';
 
 // Check the deployable files, not only the build configuration. Pages needs a
 // top-level 404 to disable its implicit single-page-app fallback.
 export function checkCloudflareOutput(root) {
-  const pages = [...sitePages.flatMap(page => ['en', 'zh'].map(lang => `${canonicalPath(page, lang).slice(1) || 'index'}.html`)), '404.html'];
+  const pages = [...sitePages.flatMap(page => ['en', 'zh'].map(lang => `${canonicalPath(page, lang).slice(1) || 'index'}.html`)), ...contributorPaths().map(route => `${route.slice(1)}.html`), '404.html'];
   let fileCount = 0;
   const checkAssets = directory => {
     for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
@@ -67,7 +68,7 @@ export function checkCloudflareOutput(root) {
     assert.ok(!/<meta[^>]+(?:name="robots"[^>]+content="[^"]*noindex|content="[^"]*noindex[^>]+name="robots")/i.test(html), `Noindex sitemap page: ${location}`);
   }
   assert.equal(fs.readFileSync(path.join(root, 'robots.txt'), 'utf8').includes('Sitemap: https://archify.si/sitemap.xml'), true);
-  assert.match(fs.readFileSync(path.join(root, '_headers'), 'utf8'), /\/\*\.json\n  X-Robots-Tag: noindex/);
+  assert.match(fs.readFileSync(path.join(root, '_headers'), 'utf8'), /\/\*\.json\n  X-Robots-Tag: noindex[\s\S]*\/\*\.archify\.md\n  X-Robots-Tag: noindex/);
   const builtManifest = fs.readFileSync(path.join(root, 'skill-updates/archify/stable.json'));
   const canonicalManifest = fs.readFileSync(new URL('../../docs/skill-updates/archify/stable.json', import.meta.url));
   assert.ok(builtManifest.equals(canonicalManifest), 'The static site must retain the exact stable update manifest');

@@ -40,14 +40,14 @@ export function resolveGroups(boundaries, components, measure) {
         }
         parents.set(id, boundary);
         const child = visit(named.get(id));
-        members.push(child);
-        children.push(id);
-        child.wraps.forEach(leaf => leaves.add(leaf));
-      } else {
-        invalid(boundary, `Boundary "${boundary.label}" wraps unknown component "${id}" (or boundary).`, ['replace the unknown wraps entry with an existing component or boundary id']);
+        if (child) {
+          members.push(child);
+          children.push(id);
+          child.wraps.forEach(leaf => leaves.add(leaf));
+        }
       }
     }
-    const result = measure({ ...boundary, wraps: [...leaves], children }, members);
+    const result = members.length ? measure({ ...boundary, wraps: [...leaves], children }, members) : null;
     visiting.delete(boundary);
     resolved.set(boundary, result);
     return result;
@@ -55,7 +55,7 @@ export function resolveGroups(boundaries, components, measure) {
   boundaries.forEach(visit);
   // Explicit hierarchy has one ownership path per component. Legacy standalone
   // sets may still overlap; they are annotations rather than an ownership tree.
-  const hierarchical = boundaries.filter(b => parents.has(b.id) || resolved.get(b).children.length);
+  const hierarchical = boundaries.filter(b => resolved.get(b) && (parents.has(b.id) || resolved.get(b).children.length));
   function ancestor(outer, inner) {
     let current = inner;
     while (current) {
@@ -72,8 +72,14 @@ export function resolveGroups(boundaries, components, measure) {
       if (shared) invalid(left, `Component "${shared}" belongs to unrelated hierarchy branches "${left.label}" and "${right.label}".`, ['keep the component in one ownership branch']);
     }
   }
-  return boundaries.map(boundary => ({
-    ...resolved.get(boundary),
-    ...(boundary.id && parents.has(boundary.id) ? { parentId: parents.get(boundary.id).id } : {}),
-  }));
+  return boundaries
+    .map(boundary => {
+      const frame = resolved.get(boundary);
+      if (!frame) return null;
+      return {
+        ...frame,
+        ...(boundary.id && parents.has(boundary.id) ? { parentId: parents.get(boundary.id).id } : {}),
+      };
+    })
+    .filter(Boolean);
 }

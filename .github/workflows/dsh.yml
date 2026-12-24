@@ -11,6 +11,9 @@ on:
       - 'archify/renderers/shared/portable-path.mjs'
       - 'archify/renderers/shared/sidecar-path.mjs'
       - 'scripts/stage-clean-skill.mjs'
+      - 'scripts/package-archive.mjs'
+      - 'scripts/build-zip.sh'
+      - 'scripts/write-deterministic-zip.mjs'
       - 'scripts/third-party-notices-contract.mjs'
   push:
     branches: [main, dev]
@@ -23,6 +26,9 @@ on:
       - 'archify/renderers/shared/portable-path.mjs'
       - 'archify/renderers/shared/sidecar-path.mjs'
       - 'scripts/stage-clean-skill.mjs'
+      - 'scripts/package-archive.mjs'
+      - 'scripts/build-zip.sh'
+      - 'scripts/write-deterministic-zip.mjs'
       - 'scripts/third-party-notices-contract.mjs'
     tags:
       - 'archify-dsh-v*'
@@ -45,11 +51,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-        with:
-          fetch-depth: 0
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
-          node-version: 22
+          package-manager-cache: false
+          node-version: '22.23.5'
+      - name: Fetch pinned DSH history commits
+        shell: bash
+        run: |
+          source_commit="$(node -p "require('./integrations/deepseek-harness/release.json').sourceCommit")"
+          git fetch --no-tags --depth=1 origin \
+            "${source_commit}:refs/tags/dsh-pinned-source" \
+            "7158026e852f3aa6578c741e673b46d7878c92c1:refs/tags/dsh-pinned-shadow"
+          git cat-file -e "${source_commit}^{commit}"
+          git cat-file -e "7158026e852f3aa6578c741e673b46d7878c92c1^{commit}"
       - name: Static adapter contracts
         run: node --test integrations/deepseek-harness/test/*.test.mjs
 
@@ -60,16 +74,28 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-        with:
-          fetch-depth: 0
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
-          node-version: 22
+          package-manager-cache: false
+          node-version: '22.23.5'
+      - name: Fetch pinned DSH history commits
+        shell: bash
+        run: |
+          source_commit="$(node -p "require('./integrations/deepseek-harness/release.json').sourceCommit")"
+          git fetch --no-tags --depth=1 origin \
+            "${source_commit}:refs/tags/dsh-pinned-source" \
+            "7158026e852f3aa6578c741e673b46d7878c92c1:refs/tags/dsh-pinned-shadow"
+          git cat-file -e "${source_commit}^{commit}"
+          git cat-file -e "7158026e852f3aa6578c741e673b46d7878c92c1^{commit}"
       - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
         with:
           version: 10
+          package_json_file: integrations/deepseek-harness/package.json
       - name: Real tarball install, discovery, package-smoke, uninstall
-        run: node integrations/deepseek-harness/scripts/distribution-acceptance.mjs
+        shell: bash
+        run: |
+          scripts/build-zip.sh "$RUNNER_TEMP/archify.zip"
+          node integrations/deepseek-harness/scripts/distribution-acceptance.mjs --archive "$RUNNER_TEMP/archify.zip"
 
   adapter-release:
     name: adapter release (${{ matrix.os }})
@@ -85,17 +111,78 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-        with:
-          fetch-depth: 0
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
-          node-version: 22
+          package-manager-cache: false
+          node-version: '22.23.5'
+      - name: Fetch pinned DSH history commits
+        shell: bash
+        run: |
+          source_commit="$(node -p "require('./integrations/deepseek-harness/release.json').sourceCommit")"
+          git fetch --no-tags --depth=1 origin \
+            "${source_commit}:refs/tags/dsh-pinned-source" \
+            "7158026e852f3aa6578c741e673b46d7878c92c1:refs/tags/dsh-pinned-shadow"
+          git cat-file -e "${source_commit}^{commit}"
+          git cat-file -e "7158026e852f3aa6578c741e673b46d7878c92c1^{commit}"
       - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
         with:
           version: 10
+          package_json_file: integrations/deepseek-harness/package.json
       - name: Adapter staging regressions on the release host
         run: node --test integrations/deepseek-harness/test/adapter-staging.test.mjs
         shell: bash
       - name: Real DSH distribution acceptance
-        run: node integrations/deepseek-harness/scripts/distribution-acceptance.mjs
         shell: bash
+        run: |
+          scripts/build-zip.sh "$RUNNER_TEMP/archify.zip"
+          node integrations/deepseek-harness/scripts/distribution-acceptance.mjs --archive "$RUNNER_TEMP/archify.zip"
+
+  publish:
+    name: publish to npm
+    needs: [contract, adapter-release]
+    if: startsWith(github.ref, 'refs/tags/archify-dsh-v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          package-manager-cache: false
+          node-version: '22.23.5'
+      - name: Fetch pinned DSH source commit
+        shell: bash
+        run: |
+          source_commit="$(node -p "require('./integrations/deepseek-harness/release.json').sourceCommit")"
+          git fetch --no-tags --depth=1 origin "${source_commit}:refs/tags/dsh-pinned-source"
+          git cat-file -e "${source_commit}^{commit}"
+      # Trusted publishing needs an npm CLI that performs the OIDC exchange.
+      - name: Use an npm CLI with trusted publishing
+        run: |
+          npm install --global npm@^11.5.1
+          npm --version
+      - name: Require the tag to match the package version
+        run: |
+          version=$(node -p "require('./integrations/deepseek-harness/package.json').version")
+          test "${GITHUB_REF_NAME}" = "archify-dsh-v${version}"
+      - name: Pack the tested tarball
+        run: node integrations/deepseek-harness/scripts/pack.mjs --out "$RUNNER_TEMP/archify-dsh.tgz" --json > "$RUNNER_TEMP/pack.json"
+      # No NODE_AUTH_TOKEN and no .npmrc token: npm exchanges the OIDC identity
+      # for a short-lived credential issued to the configured trusted publisher.
+      - name: Publish with trusted publishing
+        run: npm publish "$RUNNER_TEMP/archify-dsh.tgz" --access public
+      - name: Record the release when none exists
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "release $GITHUB_REF_NAME already exists"
+            exit 0
+          fi
+          gh release create "$GITHUB_REF_NAME" \
+            "$RUNNER_TEMP/archify-dsh.tgz#tt-a1i-archify-dsh.tgz" \
+            --verify-tag \
+            --latest=false \
+            --title "Archify DSH ${GITHUB_REF_NAME#archify-dsh-v}" \
+            --notes "Published \`@tt-a1i/archify-dsh\` from this tag's verified tarball. See the integration README for the bundled Archify source and acceptance record."

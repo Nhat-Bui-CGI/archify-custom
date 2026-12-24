@@ -12,7 +12,7 @@ An Agent's long answer is tiring to read and its main point is hard to find. Exp
 - `answer.reasons`: optional flat list, at most four items.
 - `answer.scope`: optional applicability and qualifications.
 - Panels contain prose, list, checklist, comparison, callout, facts, metric, steps, chart, snippet, code, diff, image or native diagram blocks. Each panel and block has a stable ID.
-- Charts compile a Mermaid chart fence, or read a CSV or JSON file next to the draft (`@chart type=bar|line|pie data=… x=… y=…`); the file is read inside the input directory and frozen at delivery.
+- Charts compile a Mermaid chart fence, or read a CSV or JSON file next to the draft (`@chart type=bar|line|pie data=… x=… y=…`); the file is read inside the input directory and frozen at delivery. On a chart that reads a data file, `series` overrides `type` for each value column. Omit `series` and every column keeps `type`. Write `orientation=horizontal`, or omit `orientation` for a vertical chart. A pie chart accepts neither. Long category names belong beside the bars. When a horizontal chart cannot fit every category name, that chart grows taller until the names fit. When a negative bar at the axis minimum would print its value over a category name, the names and their axis title shift left and that chart grows wider to hold them; the value-axis title stays on the numeric axis. Extremely long labels can still be clipped by the chart canvas.
 - A native diagram node row may name `source:<id>`, tying the node to a repository source.
 - `meta.style` picks one of four page styles (`clean`, `editorial`, `product`, `swiss`), each with light and dark palettes; readers may switch, and print uses the light palette.
 - Sources contain a title and optional safe URL or repository position (`path`, `lines`, `revision`). Sources are a numbered footer list. Code blocks load committed Git bytes from their source location.
@@ -58,7 +58,11 @@ Native diagram links retain real node, route and edge checks. Linked steps open 
 
 `finalize explainer` runs validate, atomic deliver and check. Explainer delivery and acceptance require these three static gates; browser acceptance is outside this workflow. Compact and full receipts record the browser gate as not requested and not run. Native diagram types retain their prior behavior.
 
-Code excerpts still read a pinned commit and actual file lines. Contained images and native HTML are frozen into the delivery. Check validates source/asset hashes, document references and native geometry; this protects the artifact contract rather than rating its conclusions.
+The single-file artifact contract covers generated light DOM content, frozen assets and embedded native diagram payloads. The static check rejects hand-authored declarative shadow DOM (`<template>` with `shadowrootmode="open"` or `shadowrootmode="closed"`). The page must not fetch external resources automatically.
+
+Each authored image block renders one `<img>` whose fallback `src` and every `srcset` candidate, including those on `<picture>` sources, use that block’s frozen image. Stylesheets and their `url()` and `@import` references must stay within the file, while readers can follow external source links.
+
+Code excerpts read a pinned commit and actual file lines. Check validates source and asset hashes, document references and native geometry.
 
 Writing checks advise “把限定条件写进 scope 或来源” for qualifier wording in summary, reasons and body. Scope and sources are excluded. Unsupported author syntax fails with a line, component, reason and repair example.
 

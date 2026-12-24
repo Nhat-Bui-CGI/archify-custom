@@ -147,6 +147,54 @@ export const CASES = [
     descriptionEn: 'Six tables with their complete column lists, primary, foreign, and unique keys, crow-foot cardinality at both ends, and one optional non-identifying payment link.',
     descriptionZh: '六张表及其完整字段清单、主键/外键/唯一键标记、两端鸦爪基数，以及一条可选的非标识性支付连线。',
   },
+  {
+    id: 'payments',
+    type: 'class',
+    input: 'payments.class.json',
+    output: 'payments.class.html',
+    focus: 'payment_gateway',
+    accent: '#c2410c',
+    titleEn: 'Payment Module Types',
+    titleZh: '支付模块类型',
+    descriptionEn: 'OrderService depends on the PaymentGateway contract; card and wallet gateways implement it, with key members and explicit implements arrows.',
+    descriptionZh: 'OrderService 依赖 PaymentGateway 契约，卡支付与钱包网关分别实现该契约，关键成员与实现箭头一目了然。',
+  },
+  {
+    id: 'payment-platform',
+    type: 'tree',
+    input: 'payment-platform.tree.json',
+    output: 'payment-platform.tree.html',
+    focus: 'payments',
+    accent: '#4d7c0f',
+    titleEn: 'Payment Platform Hierarchy',
+    titleZh: '支付平台层级',
+    descriptionEn: 'A single-parent capability tree: orders, payments, and operations branches with the capabilities each one contains.',
+    descriptionZh: '单亲能力树：订单、支付与运维分支，以及每个分支包含的能力。',
+  },
+  {
+    id: 'payment-incident',
+    type: 'timeline',
+    input: 'payment-incident.timeline.json',
+    output: 'payment-incident.timeline.html',
+    focus: 'rollback',
+    accent: '#0369a1',
+    titleEn: 'Payment Incident Timeline',
+    titleZh: '支付事故时间线',
+    descriptionEn: 'An illustrative incident review on one timestamped axis: deploy, alert, rollback, and recovery across release, monitoring, and response lanes.',
+    descriptionZh: '示意性事故复盘，一条带时间戳的主轴：部署、告警、回滚与恢复，分布在发布、监控与响应泳道。',
+  },
+  {
+    id: 'checkout-request',
+    type: 'waterfall',
+    input: 'checkout-request.waterfall.json',
+    output: 'checkout-request.waterfall.html',
+    focus: 'payment',
+    accent: '#9333ea',
+    titleEn: 'Checkout Request Execution',
+    titleZh: '结账请求执行',
+    descriptionEn: 'Illustrative timings for one checkout request: a nested parent span, sequential spans, and concurrent inventory and discount lookups.',
+    descriptionZh: '一次结账请求的示意耗时：嵌套父时间段、顺序时间段，以及并发的库存与折扣查询。',
+  },
 ];
 
 const TYPE_ACCENTS = {
@@ -156,6 +204,10 @@ const TYPE_ACCENTS = {
   dataflow: '#b45309',
   lifecycle: '#be123c',
   erd: '#0f766e',
+  class: '#c2410c',
+  tree: '#4d7c0f',
+  timeline: '#0369a1',
+  waterfall: '#9333ea',
 };
 
 function esc(value) {
@@ -164,17 +216,28 @@ function esc(value) {
   })[char]);
 }
 
-export function renderCard(entry, index) {
+export function renderCard(entry, index, { includeCitation = false } = {}) {
   const classes = `showcase-card${entry.featured ? ' is-featured' : ''}`;
   const mode = entry.animation === 'trace' ? `${entry.visualPreset} + trace` : entry.visualPreset;
   const artifact = `gallery/artifacts/${entry.output}`;
   const source = `gallery/sources/${entry.input}`;
   const focusedArtifact = `${artifact}#focus=${encodeURIComponent(entry.focus)}`;
+  const markdownCitation = `[${entry.titleEn} — interactive diagram](https://archify.si/gallery/artifacts/${entry.output.replace(/\.html$/, '')})`;
+  const copyStatusId = `copy-status-${entry.id}`;
   const exploreEn = 'Explore focus ↗';
   const exploreZh = '探索聚焦路径 ↗';
   const engineeringProof = entry.engineeringProfile
     ? `\n              <div class="engineering-proof" aria-label="Engineering profile validation"><span>Engineering profile</span><strong>${esc(entry.engineeringProfile.replaceAll('-', ' ').toUpperCase())} · PASS</strong></div>`
     : '';
+  const citation = includeCitation ? `
+              <div class="card-cite">
+                <button class="card-link" type="button" data-copy-markdown="${esc(markdownCitation)}" title="${esc(markdownCitation)}" aria-describedby="${esc(copyStatusId)}" data-en="Copy Markdown link" data-zh="复制 Markdown 引用">Copy Markdown link</button>
+                <details class="card-cite-details">
+                  <summary data-en="Select Markdown manually" data-zh="手动选择 Markdown">Select Markdown manually</summary>
+                  <pre><code>${esc(markdownCitation)}</code></pre>
+                </details>
+                <span id="${esc(copyStatusId)}" class="card-cite-status" role="status" aria-live="polite"></span>
+              </div>` : '';
   return `          <article class="${classes}" id="proof-${esc(entry.id)}" data-proof-id="${esc(entry.id)}" data-type="${esc(entry.type)}" style="--accent:${esc(TYPE_ACCENTS[entry.type] || entry.accent)}">
             <header class="card-header">
               <div class="card-index">${String(index + 1).padStart(2, '0')}</div>
@@ -201,7 +264,7 @@ export function renderCard(entry, index) {
                 <a class="card-link" href="${esc(artifact)}" target="_blank" rel="noopener" data-en="Full artifact" data-zh="完整成品">Full artifact</a>
                 <a class="card-link" href="${esc(source)}" target="_blank" rel="noopener">JSON IR</a>
                 <a class="card-link create-link" href="start.html?type=${esc(entry.type)}&amp;source=gallery" data-en="Create this type" data-zh="按此类型开始">Create this type</a>
-              </div>
+              </div>${citation}
             </div>
           </article>`;
 }

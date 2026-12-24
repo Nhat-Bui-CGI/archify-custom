@@ -6,7 +6,7 @@ const productKey = (value) => String(value).toLowerCase().replace(/\b(microsoft|
 
 // The Azure view fits inside the existing node bounds, so switching styles
 // preserves topology, routing, authored geometry, and the viewer's hit targets.
-export function azureNodeAppearance(node, labelY, sublabelY) {
+export function azureNodeAppearance(node, rows = {}) {
   const mark = brandMarkFor(node);
   const product = mark && productKey(mark.title) !== productKey(node.label) ? mark.title : '';
   const hasSub = Boolean(node.sublabel);
@@ -28,11 +28,18 @@ export function azureNodeAppearance(node, labelY, sublabelY) {
   const labelBaseline = top + iconSize + 12;
   const productBaseline = labelBaseline + 12;
   const subBaseline = labelBaseline + (product ? 24 : 12);
+  const tagBaseline = top + iconSize + rowsHeight;
+  const labelX = rows.title ? node.x + rows.title.x : node.cx;
+  const labelY = rows.title ? node.y + rows.title.y : node.y + node.height / 2 + 4;
+  const subX = rows.sublabel ? node.x + rows.sublabel.x : node.cx;
+  const subY = rows.sublabel ? node.y + rows.sublabel.y : node.y + node.height / 2 + 14;
+  const tagX = rows.tag ? node.x + rows.tag.x : node.cx;
+  const tagY = rows.tag ? node.y + rows.tag.y : node.y + node.height - 8;
   const productLine = product
     ? `<text class="t-muted" data-azure-product="" x="${node.cx}" y="${productBaseline}" text-anchor="middle" font-size="${productFont}">${esc(product)}</text>`
     : '';
   return {
-    style: `--azure-label-dy: ${labelBaseline - labelY}px; --azure-label-font: ${labelFont}px; --azure-sub-dy: ${hasSub ? subBaseline - sublabelY : 0}px; --azure-tag-dy: ${node.tag ? top + iconSize + rowsHeight - (node.y + node.height - 8) : 0}px;`,
+    style: `--azure-label-dx: ${node.cx - labelX}px; --azure-label-dy: ${labelBaseline - labelY}px; --azure-label-font: ${labelFont}px; --azure-sub-dx: ${hasSub ? node.cx - subX : 0}px; --azure-sub-dy: ${hasSub ? subBaseline - subY : 0}px; --azure-tag-dx: ${node.tag ? node.cx - tagX : 0}px; --azure-tag-dy: ${node.tag ? tagBaseline - tagY : 0}px;`,
     visual: `<g class="architecture-azure-visual" aria-hidden="true" pointer-events="none">${artwork}${productLine}</g>`,
   };
 }
